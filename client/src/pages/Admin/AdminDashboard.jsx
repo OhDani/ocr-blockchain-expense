@@ -11,7 +11,7 @@ import {
     Wallet, Link2, Clock, CheckCircle, ShieldAlert,
     RefreshCw, ArrowUpRight, TrendingUp, ShieldCheck,
     AlertTriangle, Eye, ChevronRight,
-    FileText, Shield
+    Shield, Copy
 } from 'lucide-react';
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -102,6 +102,9 @@ export default function AdminDashboard() {
         highRiskCount: 0,
         nightExpenses: 0,
         roundedAmounts: 0,
+        duplicateCount: 0,
+        outOfScheduleCount: 0,
+        prohibitedOrAnomalyCount: 0,
     };
 
     return (
@@ -312,15 +315,21 @@ export default function AdminDashboard() {
                     <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, borderTop: '1px solid var(--color-border-light, #f1f5f9)', paddingTop: 12 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-text-muted)' }}>
-                                <Clock size={13} color="#f59e0b" /> Ăn uống đêm khuya (&gt; 22h)
+                                <Copy size={13} color="#ef4444" /> Trùng lặp hóa đơn / chứng từ
                             </span>
-                            <span style={{ fontWeight: 600 }}>{radar.nightExpenses} hóa đơn</span>
+                            <span style={{ fontWeight: 600 }}>{radar.duplicateCount ?? 0} hóa đơn</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-text-muted)' }}>
-                                <FileText size={13} color="#3b82f6" /> Số tiền tròn bất thường
+                                <Clock size={13} color="#f59e0b" /> Ngoài ngày / Lệch địa bàn công tác
                             </span>
-                            <span style={{ fontWeight: 600 }}>{radar.roundedAmounts} hóa đơn</span>
+                            <span style={{ fontWeight: 600 }}>{radar.outOfScheduleCount ?? 0} hóa đơn</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-text-muted)' }}>
+                                <ShieldAlert size={13} color="#3b82f6" /> Hàng cấm / Bất thường hóa đơn
+                            </span>
+                            <span style={{ fontWeight: 600 }}>{radar.prohibitedOrAnomalyCount ?? 0} hóa đơn</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-text-muted)' }}>
@@ -368,9 +377,10 @@ export default function AdminDashboard() {
                                 <div
                                     key={item.id}
                                     style={{
-                                        display: 'flex',
+                                        display: 'grid',
+                                        gridTemplateColumns: 'minmax(0, 1fr) 92px 88px auto',
                                         alignItems: 'center',
-                                        justifyContent: 'space-between',
+                                        gap: 14,
                                         padding: '10px 14px',
                                         borderRadius: 10,
                                         border: '1px solid var(--color-border-light, rgba(226,232,240,0.8))',
@@ -379,7 +389,7 @@ export default function AdminDashboard() {
                                     }}
                                 >
                                     {/* Left: Info */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                                         <div
                                             style={{
                                                 width: 36,
@@ -401,7 +411,7 @@ export default function AdminDashboard() {
                                             <div style={{ fontWeight: 600, fontSize: 13, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
                                                 {item.userName}
                                             </div>
-                                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                 <span>{item.department}</span>
                                                 <span>•</span>
                                                 <span>{timeAgo(item.createdAt)}</span>
@@ -409,11 +419,8 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
 
-                                    {/* Center: Category & Risk */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <span className="badge badge-neutral" style={{ fontSize: 11 }}>
-                                            {item.categoryName}
-                                        </span>
+                                    {/* Center: Risk Status */}
+                                    <div style={{ display: 'flex', justifyContent: 'center' }}>
                                         {item.fraudScore >= 50 ? (
                                             <span className="badge badge-danger" style={{ fontSize: 11 }}>
                                                 Rủi ro AI: {item.fraudScore}
@@ -429,20 +436,20 @@ export default function AdminDashboard() {
                                         )}
                                     </div>
 
-                                    {/* Right: Amount & Action */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                        <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text)' }}>
-                                            {formatVND(item.amount)}
-                                        </div>
-                                        <button
-                                            className="btn btn-secondary"
-                                            onClick={() => setSelectedExpenseId(item.id)}
-                                            style={{ padding: '5px 9px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}
-                                            title="Kiểm tra chi tiết"
-                                        >
-                                            <Eye size={13} /> Xem
-                                        </button>
+                                    {/* Amount */}
+                                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text)', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                        {formatVND(item.amount)}
                                     </div>
+
+                                    {/* Action */}
+                                    <button
+                                        className="btn btn-secondary"
+                                        onClick={() => setSelectedExpenseId(item.id)}
+                                        style={{ padding: '5px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
+                                        title="Kiểm tra chi tiết"
+                                    >
+                                        <Eye size={13} /> Xem
+                                    </button>
                                 </div>
                             ))}
                         </div>

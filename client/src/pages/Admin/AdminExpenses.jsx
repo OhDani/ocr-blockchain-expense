@@ -7,7 +7,6 @@ import { adminAPI, expenseAPI } from '../../api/client.js';
 import { ClipboardCheck, Check, X, ChevronLeft, ChevronRight, Eye, RotateCcw, Search, Filter } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.jsx';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
-import { getCategoryLabel } from '../../utils/categoryHelper.js';
 
 const STATUS_MAP = {
     PENDING: { label: 'Chờ duyệt', className: 'badge-warning' },
@@ -194,17 +193,17 @@ export default function AdminExpenses() {
                 ) : (
                     <>
                         <div className="table-responsive">
-                            <table className="data-table" style={{ minWidth: 900 }}>
+                            <table className="data-table" style={{ minWidth: 1000 }}>
                                 <thead>
                                     <tr>
-                                        <th style={{ minWidth: 170 }}>Nhân viên</th>
-                                        <th style={{ minWidth: 120 }}>Phòng ban</th>
-                                        <th style={{ minWidth: 110 }}>Số tiền</th>
-                                        <th style={{ minWidth: 110 }}>Loại</th>
-                                        <th style={{ minWidth: 110 }}>Rủi ro AI</th>
+                                        <th style={{ minWidth: 190 }}>Nhân viên</th>
+                                        <th style={{ minWidth: 140 }}>Phòng ban</th>
+                                        <th style={{ minWidth: 120 }}>Số tiền</th>
+                                        <th style={{ minWidth: 120 }}>Rủi ro AI</th>
                                         <th style={{ minWidth: 135 }}>Trạng thái</th>
-                                        <th style={{ minWidth: 100 }}>Ngày</th>
-                                        <th style={{ minWidth: 115, textAlign: 'center' }}>Hành động</th>
+                                        <th style={{ minWidth: 115 }}>Ngày</th>
+                                        <th style={{ width: 92, minWidth: 92, textAlign: 'center', paddingLeft: 8, paddingRight: 8 }}></th>
+                                        <th style={{ width: 96, minWidth: 96, paddingLeft: 4 }}></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -219,7 +218,6 @@ export default function AdminExpenses() {
                                                 </td>
                                                 <td style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{exp.user?.department?.name || '—'}</td>
                                                 <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{exp.amount.toLocaleString('vi-VN')}đ</td>
-                                                <td style={{ whiteSpace: 'nowrap' }}>{getCategoryLabel(exp.invoiceType)}</td>
                                                 <td style={{ whiteSpace: 'nowrap' }}>
                                                     {fraudScore >= 50 ? (
                                                         <span className="badge badge-danger">Rủi ro: {fraudScore}</span>
@@ -235,15 +233,23 @@ export default function AdminExpenses() {
                                                 <td style={{ color: 'var(--color-text-muted)', fontSize: 13, whiteSpace: 'nowrap' }}>
                                                     {new Date(exp.createdAt).toLocaleDateString('vi-VN')}
                                                 </td>
-                                                <td>
-                                                    <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
-                                                        <button className="btn btn-sm btn-secondary" onClick={() => setSelectedId(exp.id)} title="Xem chi tiết">
-                                                            <Eye size={14} />
-                                                        </button>
+                                                <td style={{ textAlign: 'center', paddingLeft: 8, paddingRight: 8 }} onClick={(e) => e.stopPropagation()}>
+                                                    <button
+                                                        className="btn btn-sm btn-secondary"
+                                                        style={{ padding: '6px 10px' }}
+                                                        onClick={() => setSelectedId(exp.id)}
+                                                        title="Xem chi tiết"
+                                                    >
+                                                        <Eye size={14} />
+                                                    </button>
+                                                </td>
+                                                <td style={{ paddingLeft: 4 }} onClick={(e) => e.stopPropagation()}>
+                                                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start' }}>
                                                         {exp.status === 'PENDING' && (
                                                             <>
                                                                 <button
                                                                     className="btn btn-sm btn-primary"
+                                                                    style={{ padding: '6px 10px' }}
                                                                     onClick={() => handleApprove(exp.id)}
                                                                     disabled={actionLoading === exp.id}
                                                                     title="Duyệt"
@@ -252,6 +258,7 @@ export default function AdminExpenses() {
                                                                 </button>
                                                                 <button
                                                                     className="btn btn-sm btn-danger"
+                                                                    style={{ padding: '6px 10px' }}
                                                                     onClick={() => openRejectModal(exp.id, exp.user?.name)}
                                                                     disabled={actionLoading === exp.id}
                                                                     title="Từ chối"
@@ -266,7 +273,7 @@ export default function AdminExpenses() {
                                                                 onClick={() => handleRetry(exp.id)}
                                                                 disabled={actionLoading === exp.id}
                                                                 title="Thử hoàn ứng lại (blockchain)"
-                                                                style={{ display: 'flex', alignItems: 'center', gap: 4 }}
+                                                                style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
                                                             >
                                                                 <RotateCcw size={14} />
                                                                 <span style={{ fontSize: 12 }}>Thử lại</span>

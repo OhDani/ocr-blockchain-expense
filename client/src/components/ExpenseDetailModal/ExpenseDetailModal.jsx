@@ -160,7 +160,8 @@ export default function ExpenseDetailModal({ expenseId, onClose }) {
     const fraud = expense?.fraudAnalysis || {};
     const blockchain = expense?.blockchainTx || {};
     const reviews = expense?.reviews || [];
-    const policyStatus = policy.status?.toLowerCase();
+    const isDuplicatePolicy = policy.status === 'DUPLICATE' || policy.checks?.duplicate_ok === false || Boolean(policy.details?.duplicate_info) || String(policy.message || '').includes('Trùng lặp hóa đơn');
+    const policyStatus = isDuplicatePolicy ? 'duplicate' : policy.status?.toLowerCase();
     const status = STATUS_MAP[expense?.status] || STATUS_MAP.PENDING;
     const StatusIcon = status.icon;
     const isBlockchainSuccess = blockchain?.status === 'SUCCESS' || (Boolean(blockchain?.txHash) && blockchain.txHash !== 'FAILED' && blockchain.status !== 'FAILED');
@@ -262,20 +263,25 @@ export default function ExpenseDetailModal({ expenseId, onClose }) {
                                 {/* ── Tab: Chính sách ── */}
                                 {activeTab === 'policy' && (
                                     <div className="modal-tab-content">
-                                        <div className={`detail-policy-banner detail-policy-banner--${policyStatus}`}>
-                                            {policyStatus === 'valid' ? (
-                                                <CheckCircle size={20} className="detail-policy-banner__icon--valid" />
-                                            ) : (
-                                                <AlertTriangle size={20} className="detail-policy-banner__icon--warn" />
-                                            )}
-                                            <div>
-                                                <div className="detail-policy-banner__title">
-                                                    {policyStatus === 'valid' ? 'Hợp lệ' :
-                                                        policyStatus === 'over_budget' ? 'Vượt hạn mức' : 'Không hợp lệ'}
+                                        {!(isDuplicatePolicy && policy.details?.duplicate_info) && (
+                                            <div className={`detail-policy-banner detail-policy-banner--${policyStatus}`}>
+                                                {policyStatus === 'valid' ? (
+                                                    <CheckCircle size={20} className="detail-policy-banner__icon--valid" />
+                                                ) : policyStatus === 'duplicate' ? (
+                                                    <AlertTriangle size={20} className="detail-policy-banner__icon--danger" />
+                                                ) : (
+                                                    <AlertTriangle size={20} className="detail-policy-banner__icon--warn" />
+                                                )}
+                                                <div>
+                                                    <div className="detail-policy-banner__title">
+                                                        {policyStatus === 'valid' ? 'Hợp lệ' :
+                                                            policyStatus === 'duplicate' ? 'Trùng lặp hóa đơn' :
+                                                                policyStatus === 'over_budget' ? 'Vượt hạn mức' : 'Không hợp lệ'}
+                                                    </div>
+                                                    <div className="detail-policy-banner__message">{policy.message}</div>
                                                 </div>
-                                                <div className="detail-policy-banner__message">{policy.message}</div>
                                             </div>
-                                        </div>
+                                        )}
 
                                         {/* Duplicate Invoice Alert */}
                                         {policy.details?.duplicate_info && (

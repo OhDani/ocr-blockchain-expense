@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react';
 import { adminAPI } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Settings, Users, Shield, History, Plus, Save, Trash2, ShieldAlert, Globe, ShieldCheck, Building2 } from 'lucide-react';
+import { Settings, Users, Shield, History, Plus, Save, Trash2, ShieldAlert, Globe, ShieldCheck, Building2, Pencil, X, AlertTriangle } from 'lucide-react';
 import './AdminSettings.css';
 
 const formatNumber = (val) => {
@@ -147,6 +147,16 @@ function DepartmentsTab({ toast }) {
     const [newDesc, setNewDesc] = useState('');
     const [creating, setCreating] = useState(false);
 
+    // State cho Modal sửa phòng ban
+    const [editingDept, setEditingDept] = useState(null);
+    const [editName, setEditName] = useState('');
+    const [editDesc, setEditDesc] = useState('');
+    const [updating, setUpdating] = useState(false);
+
+    // State cho Modal xác nhận xóa phòng ban
+    const [deleteDept, setDeleteDept] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+
     const fetchDepts = () => {
         setLoading(true);
         adminAPI.departmentsList().then(res => setDepartments(res.data)).catch(console.error).finally(() => setLoading(false));
@@ -155,10 +165,10 @@ function DepartmentsTab({ toast }) {
     useEffect(() => { fetchDepts(); }, []);
 
     const handleCreate = async () => {
-        if (!newName) return toast('Nhập tên phòng ban', 'warning');
+        if (!newName.trim()) return toast('Nhập tên phòng ban', 'warning');
         setCreating(true);
         try {
-            await adminAPI.createDepartment({ name: newName, description: newDesc });
+            await adminAPI.createDepartment({ name: newName.trim(), description: newDesc.trim() });
             toast('Thêm phòng ban thành công', 'success');
             setNewName(''); setNewDesc('');
             fetchDepts();
@@ -169,14 +179,43 @@ function DepartmentsTab({ toast }) {
         }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Chắc chắn xóa phòng ban này?')) return;
+    const openEditModal = (dept) => {
+        setEditingDept(dept);
+        setEditName(dept.name || '');
+        setEditDesc(dept.description || '');
+    };
+
+    const handleUpdate = async (e) => {
+        e.preventDefault();
+        if (!editName.trim()) return toast('Tên phòng ban không được để trống', 'warning');
+        setUpdating(true);
         try {
-            await adminAPI.deleteDepartment(id);
-            toast('Đã xóa', 'success');
+            await adminAPI.updateDepartment(editingDept.id, {
+                name: editName.trim(),
+                description: editDesc.trim(),
+            });
+            toast('Cập nhật thông tin phòng ban thành công', 'success');
+            setEditingDept(null);
             fetchDepts();
         } catch (err) {
-            toast(err.message, 'error');
+            toast(err.message || 'Lỗi cập nhật phòng ban', 'error');
+        } finally {
+            setUpdating(false);
+        }
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!deleteDept) return;
+        setDeleting(true);
+        try {
+            await adminAPI.deleteDepartment(deleteDept.id);
+            toast(`Đã xóa phòng ban "${deleteDept.name}"`, 'success');
+            setDeleteDept(null);
+            fetchDepts();
+        } catch (err) {
+            toast(err.message || 'Lỗi xóa phòng ban', 'error');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -190,7 +229,7 @@ function DepartmentsTab({ toast }) {
 
             <div className="policy-card" style={{ marginBottom: 24 }}>
                 <h4 style={{ marginBottom: 12 }}>Thêm mới phòng ban</h4>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                <div className="dept-add-row">
                     <input type="text" className="form-input" placeholder="Tên phòng ban..." value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 1 }} />
                     <input type="text" className="form-input" placeholder="Mô tả..." value={newDesc} onChange={e => setNewDesc(e.target.value)} style={{ flex: 2 }} />
                     <button className="btn btn-primary" onClick={handleCreate} disabled={creating}><Plus size={16} /> Thêm</button>
@@ -204,7 +243,7 @@ function DepartmentsTab({ toast }) {
                         <th>Mô tả</th>
                         <th>Nhân sự</th>
                         <th>Ngày tạo</th>
-                        <th style={{ width: 80 }}>Công cụ</th>
+                        <th style={{ width: 110 }}>Công cụ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -215,9 +254,23 @@ function DepartmentsTab({ toast }) {
                             <td><span className="badge badge-info">{d._count?.users || 0}</span></td>
                             <td style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{new Date(d.createdAt).toLocaleDateString('vi-VN')}</td>
                             <td>
-                                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(d.id)} disabled={d._count?.users > 0} title={d._count?.users > 0 ? 'Phòng ban đang có người' : 'Xóa'}>
-                                    <Trash2 size={14} />
-                                </button>
+                                <div className="dept-actions">
+                                    <button
+                                        className="btn btn-sm btn-secondary"
+                                        onClick={() => openEditModal(d)}
+                                        title="Sửa thông tin phòng ban"
+                                    >
+                                        <Pencil size={14} />
+                                    </button>
+                                    <button
+                                        className="btn btn-sm btn-danger"
+                                        onClick={() => setDeleteDept(d)}
+                                        disabled={d._count?.users > 0}
+                                        title={d._count?.users > 0 ? 'Phòng ban đang có nhân sự, không thể xóa' : 'Xóa phòng ban'}
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     ))}
@@ -226,6 +279,85 @@ function DepartmentsTab({ toast }) {
                     )}
                 </tbody>
             </table>
+
+            {/* Modal sửa thông tin phòng ban */}
+            {editingDept && (
+                <div className="modal-overlay" onClick={() => !updating && setEditingDept(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title">Sửa thông tin phòng ban</h2>
+                            <button className="modal-close" onClick={() => !updating && setEditingDept(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <form className="modal-body" onSubmit={handleUpdate}>
+                            <div className="form-group" style={{ marginBottom: 14 }}>
+                                <label>Tên phòng ban *</label>
+                                <input
+                                    type="text"
+                                    className="form-input"
+                                    placeholder="Nhập tên phòng ban..."
+                                    value={editName}
+                                    onChange={(e) => setEditName(e.target.value)}
+                                    autoFocus
+                                    required
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Mô tả</label>
+                                <textarea
+                                    className="form-input"
+                                    rows={3}
+                                    placeholder="Nhập mô tả chức năng phòng ban..."
+                                    value={editDesc}
+                                    onChange={(e) => setEditDesc(e.target.value)}
+                                />
+                            </div>
+                            <div className="dept-modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setEditingDept(null)} disabled={updating}>
+                                    Hủy
+                                </button>
+                                <button type="submit" className="btn btn-primary" disabled={updating}>
+                                    <Save size={14} /> {updating ? 'Đang lưu...' : 'Lưu thay đổi'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal xác nhận xóa phòng ban */}
+            {deleteDept && (
+                <div className="modal-overlay" onClick={() => !deleting && setDeleteDept(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title">Xác nhận xóa phòng ban</h2>
+                            <button className="modal-close" onClick={() => !deleting && setDeleteDept(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <div className="dept-delete-warning">
+                                <AlertTriangle size={20} className="dept-delete-warning__icon" />
+                                <div>
+                                    Bạn có chắc chắn muốn xóa phòng ban <strong>{deleteDept.name}</strong> không?
+                                    <div style={{ marginTop: 4, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                                        Hành động này không thể hoàn tác.
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="dept-modal-footer">
+                                <button type="button" className="btn btn-secondary" onClick={() => setDeleteDept(null)} disabled={deleting}>
+                                    Hủy
+                                </button>
+                                <button type="button" className="btn btn-danger" onClick={handleConfirmDelete} disabled={deleting}>
+                                    <Trash2 size={14} /> {deleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

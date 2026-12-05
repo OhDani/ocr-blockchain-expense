@@ -170,8 +170,9 @@ async function generatePDFDoc(deptData, periodLabel, userName, companyInfo) {
         y = doc.lastAutoTable.finalY + 10;
     }
 
-    // 5. Phần III: Danh sách chi phí nhân viên
-    if (deptData?.employees?.length) {
+    // 5. Phần III: Danh sách chi phí nhân viên (chỉ xuất những người có tổng chi > 0đ)
+    const activeEmployees = (deptData?.employees || []).filter(e => (e.totalAmount || 0) > 0);
+    if (activeEmployees.length) {
         if (y > 220) {
             doc.addPage();
             y = 20;
@@ -182,7 +183,7 @@ async function generatePDFDoc(deptData, periodLabel, userName, companyInfo) {
         doc.text('III. DANH SÁCH CHI PHÍ NHÂN VIÊN', 14, y);
         y += 4;
 
-        const empRows = deptData.employees.map((e, i) => {
+        const empRows = activeEmployees.map((e, i) => {
             const role = e.role === 'ADMIN' ? 'Admin' : e.role === 'MANAGER' ? 'Trưởng phòng' : 'Nhân viên';
             return [i + 1, e.name, e.email, role, e.totalExpenses, formatVND(e.totalAmount)];
         });
@@ -1045,8 +1046,8 @@ export default function ReportsPage() {
                                     </div>
                                 )}
 
-                                {/* III. Bảng nhân viên */}
-                                {deptData.employees?.length > 0 && (
+                                {/* III. Bảng nhân viên (chỉ in nhân viên có chi phí > 0đ) */}
+                                {(deptData.employees || []).some(emp => (emp.totalAmount || 0) > 0) && (
                                     <div style={{ marginBottom: 36 }}>
                                         <div className="sec-title" style={{ fontWeight: 700, fontSize: 12, textTransform: 'uppercase', marginBottom: 8, color: '#0f172a' }}>
                                             III. Danh sách chi phí nhân viên
@@ -1061,14 +1062,16 @@ export default function ReportsPage() {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {deptData.employees.map((emp, i) => (
-                                                    <tr key={i}>
-                                                        <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 500 }}>{emp.name}</td>
-                                                        <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', color: '#64748b' }}>{emp.email}</td>
-                                                        <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', textAlign: 'center' }}>{emp.totalExpenses}</td>
-                                                        <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 600 }}>{formatVND(emp.totalAmount)}</td>
-                                                    </tr>
-                                                ))}
+                                                {(deptData.employees || [])
+                                                    .filter(emp => (emp.totalAmount || 0) > 0)
+                                                    .map((emp, i) => (
+                                                        <tr key={i}>
+                                                            <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 500 }}>{emp.name}</td>
+                                                            <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', color: '#64748b' }}>{emp.email}</td>
+                                                            <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', textAlign: 'center' }}>{emp.totalExpenses}</td>
+                                                            <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 600 }}>{formatVND(emp.totalAmount)}</td>
+                                                        </tr>
+                                                    ))}
                                             </tbody>
                                         </table>
                                     </div>

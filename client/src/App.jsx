@@ -20,6 +20,7 @@ import AdminExpenses from './pages/Admin/AdminExpenses.jsx';
 import AdminDepartments from './pages/Admin/AdminDepartments.jsx';
 import AdminUsers from './pages/Admin/AdminUsers.jsx';
 import AdminSettings from './pages/Admin/AdminSettings.jsx';
+import AdminBlockchain from './pages/Admin/AdminBlockchain.jsx';
 import SettingsPage from './pages/Settings/SettingsPage.jsx';
 import ReportsPage from './pages/Reports/ReportsPage.jsx';
 import NotificationsPage from './pages/Notifications/NotificationsPage.jsx';
@@ -92,6 +93,7 @@ export default function App() {
           <Route path="admin/expenses" element={<AdminRoute><AdminExpenses /></AdminRoute>} />
           <Route path="admin/departments" element={<AdminRoute><AdminDepartments /></AdminRoute>} />
           <Route path="admin/settings" element={<AdminRoute><AdminSettings /></AdminRoute>} />
+          <Route path="admin/blockchain" element={<AdminRoute><AdminBlockchain /></AdminRoute>} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

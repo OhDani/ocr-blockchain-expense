@@ -132,7 +132,7 @@ export async function evaluatePolicy({ ocrData, employeeRole = 'EMPLOYEE', appro
     let message;
 
     if (!checks.duplicate_ok && duplicateInfo) {
-        status = 'OVER_BUDGET'; // hoặc INVALID_DATA
+        status = 'DUPLICATE';
         message = `⚠️ Trùng lặp hóa đơn: Trùng với Hóa đơn #${duplicateInfo.targetShortId || ''} (${duplicateInfo.employeeName || 'nhân viên'} - ${formatVND(duplicateInfo.amount || 0)})`;
     } else if (!checks.tax_id_ok) {
         status = 'INVALID_TAX_ID';

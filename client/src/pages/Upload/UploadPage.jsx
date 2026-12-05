@@ -326,7 +326,8 @@ export default function UploadPage() {
 
     // Extract OCR fields for display
     const ocrData = result?.ocr?.data || {};
-    const policyStatus = result?.policy?.status?.toLowerCase();
+    const isDuplicatePolicy = result?.policy?.status === 'DUPLICATE' || result?.policy?.checks?.duplicate_ok === false || Boolean(result?.policy?.details?.duplicate_info);
+    const policyStatus = isDuplicatePolicy ? 'duplicate' : result?.policy?.status?.toLowerCase();
 
     const INVOICE_TYPES = [
         { value: 'food_drink', label: 'Ăn uống' },
@@ -636,7 +637,9 @@ export default function UploadPage() {
                                     <div className="result-policy__item">
                                         <span className="result-policy__label">Trạng thái</span>
                                         <span className={`badge ${policyStatus === 'valid' ? 'badge-success' : policyStatus === 'over_budget' ? 'badge-warning' : 'badge-danger'}`}>
-                                            {policyStatus === 'valid' ? 'Hợp lệ' : policyStatus === 'over_budget' ? 'Vượt hạn mức' : 'Không hợp lệ'}
+                                            {policyStatus === 'valid' ? 'Hợp lệ' :
+                                                policyStatus === 'duplicate' ? 'Trùng lặp hóa đơn' :
+                                                    policyStatus === 'over_budget' ? 'Vượt hạn mức' : 'Không hợp lệ'}
                                         </span>
                                     </div>
                                 </div>

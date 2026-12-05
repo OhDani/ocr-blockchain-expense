@@ -221,7 +221,8 @@
 }
 
 .detail-policy-banner--invalid_tax_id,
-.detail-policy-banner--invalid_data {
+.detail-policy-banner--invalid_data,
+.detail-policy-banner--duplicate {
     background: var(--color-danger-bg);
 }
 
@@ -232,6 +233,11 @@
 
 .detail-policy-banner__icon--warn {
     color: var(--color-warning);
+    flex-shrink: 0;
+}
+
+.detail-policy-banner__icon--danger {
+    color: var(--color-danger);
     flex-shrink: 0;
 }
 

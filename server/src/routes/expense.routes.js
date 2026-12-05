@@ -473,6 +473,7 @@ router.get('/', async (req, res, next) => {
             include: {
                 trip: { select: { id: true, destination: true } },
                 image: { select: { id: true, mimeType: true } },
+                policyCheck: { select: { status: true, checks: true, details: true, message: true } },
                 fraudAnalysis: { select: { fraudScore: true } },
                 blockchainTx: { select: { txHash: true, status: true } },
             },

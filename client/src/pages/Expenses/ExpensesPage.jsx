@@ -158,16 +158,17 @@ export default function ExpensesPage() {
             ) : (
                 <div className="card">
                     <div className="table-responsive">
-                        <table className="data-table" style={{ minWidth: 740 }}>
+                        <table className="data-table" style={{ minWidth: 940 }}>
                             <thead>
                                 <tr>
-                                    <th style={{ minWidth: 120 }}>Loại hóa đơn</th>
-                                    <th style={{ minWidth: 100 }}>Số tiền</th>
-                                    <th style={{ minWidth: 125 }}>Trạng thái</th>
-                                    <th style={{ minWidth: 110 }}>Policy</th>
-                                    <th style={{ minWidth: 130 }}>Chuyến</th>
-                                    <th style={{ minWidth: 95 }}>Ngày</th>
-                                    <th style={{ minWidth: 60, textAlign: 'center' }}></th>
+                                    <th style={{ minWidth: 150 }}>Loại hóa đơn</th>
+                                    <th style={{ minWidth: 115 }}>Số tiền</th>
+                                    <th style={{ minWidth: 135 }}>Trạng thái</th>
+                                    <th style={{ minWidth: 125 }}>Policy</th>
+                                    <th style={{ minWidth: 160 }}>Chuyến</th>
+                                    <th style={{ minWidth: 110 }}>Ngày</th>
+                                    <th style={{ width: 92, minWidth: 92, textAlign: 'center', paddingLeft: 8, paddingRight: 8 }}></th>
+                                    <th style={{ width: 56, minWidth: 56, paddingLeft: 4 }}></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -179,28 +180,42 @@ export default function ExpensesPage() {
                                             <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{exp.amount.toLocaleString('vi-VN')}đ</td>
                                             <td style={{ whiteSpace: 'nowrap' }}><span className={`badge ${status.className}`}>{status.label}</span></td>
                                             <td style={{ whiteSpace: 'nowrap' }}>
-                                                <span className={`badge ${exp.policyStatus === 'VALID' ? 'badge-success' :
-                                                    exp.policyStatus === 'OVER_BUDGET' ? 'badge-warning' : 'badge-danger'
-                                                    }`}>
-                                                    {exp.policyStatus === 'VALID' ? 'Hợp lệ' :
-                                                        exp.policyStatus === 'OVER_BUDGET' ? 'Vượt hạn mức' :
-                                                            exp.policyStatus === 'INVALID_TAX_ID' ? 'MST lỗi' : exp.policyStatus || '—'}
-                                                </span>
+                                                {(() => {
+                                                    const pc = exp.policyCheck;
+                                                    const isDup = pc?.status === 'DUPLICATE' || pc?.checks?.duplicate_ok === false || Boolean(pc?.details?.duplicate_info);
+                                                    const pStatus = isDup ? 'DUPLICATE' : (pc?.status || exp.policyStatus);
+                                                    const badgeClass = pStatus === 'VALID' ? 'badge-success' :
+                                                        pStatus === 'OVER_BUDGET' ? 'badge-warning' :
+                                                            pStatus ? 'badge-danger' : 'badge-neutral';
+                                                    const label = pStatus === 'VALID' ? 'Hợp lệ' :
+                                                        pStatus === 'DUPLICATE' ? 'Trùng lặp' :
+                                                            pStatus === 'OVER_BUDGET' ? 'Vượt hạn mức' :
+                                                                pStatus === 'INVALID_TAX_ID' ? 'MST lỗi' :
+                                                                    pStatus === 'INVALID_DATA' ? 'Không hợp lệ' : '—';
+                                                    return <span className={`badge ${badgeClass}`}>{label}</span>;
+                                                })()}
                                             </td>
                                             <td>{exp.trip?.destination || '—'}</td>
                                             <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                                                 {new Date(exp.createdAt).toLocaleDateString('vi-VN')}
                                             </td>
-                                            <td>
-                                                <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                                                    <button className="btn btn-sm btn-secondary" onClick={(e) => { e.stopPropagation(); setSelectedId(exp.id); }}>
-                                                        <Eye size={14} />
-                                                    </button>
+                                            <td style={{ textAlign: 'center', paddingLeft: 8, paddingRight: 8 }} onClick={(e) => e.stopPropagation()}>
+                                                <button
+                                                    className="btn btn-sm btn-secondary"
+                                                    style={{ padding: '6px 10px' }}
+                                                    onClick={() => setSelectedId(exp.id)}
+                                                    title="Xem chi tiết"
+                                                >
+                                                    <Eye size={14} />
+                                                </button>
+                                            </td>
+                                            <td style={{ paddingLeft: 4 }} onClick={(e) => e.stopPropagation()}>
+                                                <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start' }}>
                                                     {exp.status === 'PENDING' && (
                                                         <button
                                                             className="btn btn-sm"
-                                                            style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: 'none' }}
-                                                            onClick={(e) => { e.stopPropagation(); handleDelete(exp.id); }}
+                                                            style={{ padding: '6px 10px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: 'none' }}
+                                                            onClick={() => handleDelete(exp.id)}
                                                             title="Xóa"
                                                         >
                                                             <Trash2 size={14} />
@@ -209,15 +224,15 @@ export default function ExpensesPage() {
                                                     {exp.status === 'REJECTED' && !exp.appealNote && (
                                                         <button
                                                             className="btn btn-sm"
-                                                        style={{ background: 'var(--color-warning)', color: 'white', border: 'none' }}
-                                                        onClick={(e) => { e.stopPropagation(); setAppealModal({ id: exp.id }); }}
-                                                        title="Khiếu nại"
-                                                    >
-                                                        <AlertCircle size={14} />
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </td>
+                                                            style={{ padding: '6px 10px', background: 'var(--color-warning)', color: 'white', border: 'none' }}
+                                                            onClick={() => setAppealModal({ id: exp.id })}
+                                                            title="Khiếu nại"
+                                                        >
+                                                            <AlertCircle size={14} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
                                     </tr>
                                 );
                             })}

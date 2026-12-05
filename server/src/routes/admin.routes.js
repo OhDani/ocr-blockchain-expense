@@ -142,6 +142,9 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
         let lowRiskCount = 0;    // < 20
         let nightExpenses = 0;
         let roundedAmounts = 0;
+        let duplicateCount = 0;
+        let outOfScheduleCount = 0;
+        let prohibitedOrAnomalyCount = 0;
 
         fraudAnalyses.forEach(f => {
             const score = f.fraudScore || 0;
@@ -149,9 +152,34 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
             else if (score >= 20) mediumRiskCount++;
             else lowRiskCount++;
 
-            if (Array.isArray(f.fraudFlags)) {
-                if (f.fraudFlags.includes('NIGHT_EXPENSE') || f.fraudFlags.includes('NIGHT_TIME_RESTAURANT')) nightExpenses++;
-                if (f.fraudFlags.includes('ROUNDED_AMOUNT') || f.fraudFlags.includes('ROUNDED_TAXI_AMOUNT')) roundedAmounts++;
+            if (Array.isArray(f.fraudFlags) && f.fraudFlags.length > 0) {
+                const lowerFlags = f.fraudFlags.map(flag => String(flag || '').toLowerCase());
+
+                const hasNight = lowerFlags.some(s =>
+                    s.includes('night_expense') || s.includes('night_time_restaurant') || s.includes('giờ khuya') || s.includes('nửa đêm')
+                );
+                const hasRounded = lowerFlags.some(s =>
+                    s.includes('rounded_amount') || s.includes('rounded_taxi_amount') || s.includes('làm tròn')
+                );
+                const hasDuplicate = lowerFlags.some(s =>
+                    s.includes('trùng lặp') || s.includes('trùng số hóa đơn') || s.includes('duplicate')
+                );
+                const hasScheduleOrLoc = lowerFlags.some(s =>
+                    s.includes('thời gian đi công tác') || s.includes('địa bàn') || s.includes('điểm đến') || s.includes('outside trip') || s.includes('weekend_expense')
+                );
+                const hasProhibitedOrAnomaly = hasNight || hasRounded || lowerFlags.some(s =>
+                    s.includes('không thuộc diện thanh toán') ||
+                    s.includes('cigarettes') || s.includes('thuốc lá') ||
+                    s.includes('sai lệch số liệu') || s.includes('discrepancy') || s.includes('inconsistency') ||
+                    s.includes('synthetic') || s.includes('photoshop') || s.includes('ai_generated') ||
+                    s.includes('ident') || s.includes('placeholder')
+                );
+
+                if (hasNight) nightExpenses++;
+                if (hasRounded) roundedAmounts++;
+                if (hasDuplicate) duplicateCount++;
+                if (hasScheduleOrLoc) outOfScheduleCount++;
+                if (hasProhibitedOrAnomaly) prohibitedOrAnomalyCount++;
             }
         });
 
@@ -167,6 +195,9 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
             highRiskCount,
             nightExpenses,
             roundedAmounts,
+            duplicateCount,
+            outOfScheduleCount,
+            prohibitedOrAnomalyCount,
         };
 
         const stats = {
@@ -496,9 +527,26 @@ router.post('/departments', requireAdmin, async (req, res, next) => {
 router.patch('/departments/:id', requireAdmin, async (req, res, next) => {
     try {
         const { name, description } = req.body;
+        const trimmedName = name?.trim();
+        if (!trimmedName) {
+            return res.status(400).json({ success: false, error: 'Tên phòng ban là bắt buộc' });
+        }
+
+        const target = await prisma.department.findUnique({ where: { id: req.params.id } });
+        if (!target) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy phòng ban' });
+        }
+
+        const duplicate = await prisma.department.findFirst({
+            where: { name: trimmedName, id: { not: req.params.id } }
+        });
+        if (duplicate) {
+            return res.status(400).json({ success: false, error: 'Tên phòng ban đã tồn tại' });
+        }
+
         const updated = await prisma.department.update({
             where: { id: req.params.id },
-            data: { name, description }
+            data: { name: trimmedName, description: description?.trim() || null }
         });
         res.json({ success: true, data: updated });
     } catch (error) {

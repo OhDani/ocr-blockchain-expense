@@ -167,7 +167,7 @@ Lần đầu triển khai (DB trống), truy cập web sẽ tự động hiện 
 | Tạo tài khoản | ✅ | ✅ (phòng mình) | ❌ |
 | Xem chuyến công tác | Tất cả | Phòng ban | Bản thân |
 | Tạo chuyến công tác | ❌ | ✅ (cho NV phòng) | ✅ (bản thân) |
-| Báo cáo & Xuất PDF/Excel | ✅ | ❌ | ❌ |
+| Báo cáo & Xuất PDF/Excel | ✅ | ✅ (phòng mình) | ❌ |
 
 ## Tài Khoản Demo
 
@@ -189,25 +189,22 @@ Lần đầu triển khai (DB trống), truy cập web sẽ tự động hiện 
    │  Bóc tách: tên cửa hàng, MST, tổng tiền, ngày, loại
    │
    ▼
-📋 Policy Engine
-   │  Kiểm tra: hạn mức theo cấp bậc, MST hợp lệ
-   │  → VALID / OVER_BUDGET / INVALID_TAX_ID
+📋 Policy & Fraud Engine
+   │  Kiểm tra: hạn mức theo cấp bậc, MST, trùng lặp 3 tầng, hàng cấm, toán học, địa bàn
+   │  → VALID / DUPLICATE / OVER_BUDGET / INVALID_TAX_ID / INVALID_DATA
    │
    ▼
 💾 Lưu vào PostgreSQL
    │
-   ▼
-⛓️ Ghi lên Blockchain Linea Sepolia (submitExpense)
-   │  → Trả về txHash + onChainExpenseId
-   │  → Verify trên Lineascan Sepolia
+   ├── ✅ Hợp lệ 100% (VALID & FraudScore = 0) → Tự động duyệt (APPROVED)
+   │                                            ➔ Ghi & hoàn ứng vVND qua Blockchain (REIMBURSED)
    │
-   ▼
-⏳ Chờ Admin duyệt
-   │
-   ├── ✅ Duyệt → Smart Contract tự hoàn ứng vVND
-   │              (validateExpense → _reimburse)
-   │
-   └── ❌ Từ chối → Đánh dấu REJECTED
+   └── ⏳ Có cảnh báo / vi phạm → Chờ Admin duyệt (PENDING)
+       │
+       ├── ✅ Admin duyệt → Ghi & hoàn ứng vVND trên Linea Sepolia
+       │                   (submitExpenseFor → validateExpense → _reimburse)
+       │
+       └── ❌ Admin từ chối → Đánh dấu REJECTED (ghi lý do)
 ```
 
 ## Cấu Trúc Thư Mục
@@ -287,6 +284,7 @@ forge script script/Deploy.s.sol:DeployScript --rpc-url https://rpc.sepolia.line
 | GET | `/api/admin/dashboard` | Thống kê tổng quan |
 | GET | `/api/admin/expenses` | Tất cả chi phí (phân trang) |
 | GET | `/api/admin/departments` | Chi phí theo phòng ban |
+| GET | `/api/admin/blockchain` | Sổ cái giao dịch Blockchain |
 
 ---
 

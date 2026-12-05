@@ -680,7 +680,7 @@ export default function AdminUsers() {
                                 <th style={thStyle}>Ví Web3</th>
                                 <th style={{ ...thStyle, textAlign: 'center' }}>Hóa đơn</th>
                                 <th style={{ ...thStyle, textAlign: 'center' }}>Chuyến CT</th>
-                                <th style={{ ...thStyle, textAlign: 'center', width: 80 }}>Hành động</th>
+                                <th style={{ ...thStyle, textAlign: 'center', width: 80 }}></th>
                             </tr>
                         </thead>
                         <tbody>
