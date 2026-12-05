@@ -15,6 +15,7 @@ import {
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 import { getCategoryLabel } from '../../utils/categoryHelper.js';
+import { fetchOnChainVNDBalance } from '../../utils/explorer.js';
 import './DashboardPage.css';
 
 const STATUS_MAP = {
@@ -45,11 +46,6 @@ export default function DashboardPage() {
                     setTrips(tripRes.data || []);
                     setExpenses(expenseRes.data || []);
                 }
-                userAPI.walletStatus()
-                    .then((res) => {
-                        if (isMounted) setWalletInfo(res.data);
-                    })
-                    .catch(() => {});
             } catch (err) {
                 console.error('Lỗi tải dữ liệu Dashboard:', err);
             } finally {
@@ -59,6 +55,42 @@ export default function DashboardPage() {
         fetchData();
         return () => { isMounted = false; };
     }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+        async function fetchWallet() {
+            const addrHint = user?.walletAddress;
+            const [statusRes, preDirectBal] = await Promise.all([
+                userAPI.walletStatus().catch(() => null),
+                addrHint ? fetchOnChainVNDBalance(addrHint) : Promise.resolve(null),
+            ]);
+            if (!isMounted) return;
+            const baseData = statusRes?.data || (addrHint ? { hasWallet: true, address: addrHint, walletAddress: addrHint } : null);
+            if (!baseData) return;
+            if (baseData.hasWallet === false) {
+                setWalletInfo(baseData);
+                return;
+            }
+
+            const resolvedAddr = baseData.address || baseData.walletAddress || addrHint;
+            const directBal = preDirectBal !== null
+                ? preDirectBal
+                : (resolvedAddr ? await fetchOnChainVNDBalance(resolvedAddr) : null);
+
+            if (!isMounted) return;
+            const finalBalance = directBal !== null
+                ? directBal
+                : (baseData.balance ?? baseData.tokenBalance ?? null);
+
+            setWalletInfo({
+                ...baseData,
+                balance: finalBalance,
+                tokenBalance: finalBalance,
+            });
+        }
+        fetchWallet();
+        return () => { isMounted = false; };
+    }, [user?.walletAddress]);
 
     // Copy ví vào Clipboard
     const handleCopyAddress = (addr) => {

@@ -412,6 +412,7 @@ router.get('/wallet/status', async (req, res, next) => {
                 isRegisteredOnChain: isRegistered,
                 balance: vVNDBalance,
                 tokenBalance: vVNDBalance,
+                tokenContract: process.env.VVND_CONTRACT_ADDRESS || null,
                 syncError,
             },
         });

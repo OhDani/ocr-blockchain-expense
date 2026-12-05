@@ -6,7 +6,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { userAPI, getAssetUrl } from '../../api/client.js';
-import { getAddressUrl, VVND_TOKEN_ADDRESS } from '../../utils/explorer.js';
+import { getAddressUrl, VVND_TOKEN_ADDRESS, fetchOnChainVNDBalance } from '../../utils/explorer.js';
 import {
     Briefcase, Building2, Wallet, Shield, Camera, Edit2, Check,
     ExternalLink, Copy, CheckCircle2, AlertCircle, Link2, Loader2,
@@ -51,35 +51,91 @@ export default function SettingsPage() {
         setVvndAdded(Boolean(addedTokenStorageKey && localStorage.getItem(addedTokenStorageKey) === '1'));
     }, [addedTokenStorageKey]);
 
-    const fetchWalletStatus = useCallback((manual = false) => {
+    const fetchWalletStatus = useCallback(async (manual = false) => {
         setLoadingWalletStatus(true);
-        userAPI.walletStatus(manual)
-            .then(res => {
-                if (res.success && res.data) {
-                    setWalletStatus(res.data);
+        try {
+            const addrHint = user?.walletAddress;
+            const [apiRes, preDirectBalance] = await Promise.all([
+                userAPI.walletStatus(manual),
+                addrHint ? fetchOnChainVNDBalance(addrHint) : Promise.resolve(null),
+            ]);
+
+            if (apiRes.success && apiRes.data) {
+                if (!apiRes.data.hasWallet) {
+                    setWalletStatus(apiRes.data);
                     if (manual) {
-                        if (res.data.syncError || res.data.balance == null) {
-                            toast('Mạng Blockchain đang phản hồi chậm, vui lòng thử lại sau vài giây.', 'warning');
-                        } else {
-                            toast(`Đã đồng bộ số dư ví: ${Number(res.data.balance).toLocaleString('vi-VN')} vVND`, 'success');
-                        }
+                        toast('Tài khoản chưa liên kết ví MetaMask.', 'warning');
+                    }
+                    return;
+                }
+                const resolvedAddr = apiRes.data.address || apiRes.data.walletAddress || addrHint;
+                const directBalance = preDirectBalance !== null
+                    ? preDirectBalance
+                    : (resolvedAddr ? await fetchOnChainVNDBalance(resolvedAddr) : null);
+
+                if (
+                    apiRes.data.tokenContract &&
+                    apiRes.data.tokenContract.toLowerCase() !== VVND_TOKEN_ADDRESS.toLowerCase()
+                ) {
+                    console.warn(
+                        `[WalletSync] Server VVND_CONTRACT_ADDRESS=${apiRes.data.tokenContract} != Frontend=${VVND_TOKEN_ADDRESS}`
+                    );
+                }
+
+                const finalBalance = directBalance !== null ? directBalance : apiRes.data.balance;
+                const finalSyncError = directBalance !== null
+                    ? false
+                    : Boolean(apiRes.data.syncError || finalBalance == null);
+
+                setWalletStatus({
+                    ...apiRes.data,
+                    balance: finalBalance,
+                    tokenBalance: finalBalance,
+                    syncError: finalSyncError,
+                });
+
+                if (manual) {
+                    if (finalSyncError || finalBalance == null) {
+                        toast('Mạng Blockchain đang phản hồi chậm, vui lòng thử lại sau vài giây.', 'warning');
+                    } else {
+                        toast(`Đã đồng bộ số dư ví: ${Number(finalBalance).toLocaleString('vi-VN')} vVND`, 'success');
                     }
                 }
-            })
-            .catch(err => {
-                console.warn('Lỗi kiểm tra ví on-chain:', err.message);
-                if (manual) {
-                    toast(err.message || 'Không thể đồng bộ số dư từ Blockchain', 'error');
+            }
+        } catch (err) {
+            console.warn('Lỗi kiểm tra ví on-chain:', err.message);
+            if (user?.walletAddress) {
+                const directBalance = await fetchOnChainVNDBalance(user.walletAddress);
+                if (directBalance !== null) {
+                    setWalletStatus(prev => ({
+                        ...(prev || {}),
+                        hasWallet: true,
+                        address: user.walletAddress,
+                        walletAddress: user.walletAddress,
+                        balance: directBalance,
+                        tokenBalance: directBalance,
+                        syncError: false,
+                    }));
+                    if (manual) {
+                        toast(`Đã đồng bộ số dư ví: ${Number(directBalance).toLocaleString('vi-VN')} vVND`, 'success');
+                    }
+                    return;
                 }
-            })
-            .finally(() => {
-                setLoadingWalletStatus(false);
-            });
-    }, [toast]);
+            }
+            if (manual) {
+                toast(err.message || 'Không thể đồng bộ số dư từ Blockchain', 'error');
+            }
+        } finally {
+            setLoadingWalletStatus(false);
+        }
+    }, [toast, user?.walletAddress]);
 
     useEffect(() => {
         userAPI.departments().then(res => setDepts(res.data)).catch(console.error);
         userAPI.policyLimits().then(res => setPolicyLimits(res.data)).catch(console.error);
+    }, []);
+
+    useEffect(() => {
         fetchWalletStatus();
     }, [fetchWalletStatus]);
 
@@ -544,10 +600,7 @@ export default function SettingsPage() {
                     </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-                    <p style={{ fontSize: 13, color: 'var(--color-text-muted)', margin: 0, maxWidth: 540, lineHeight: 1.5 }}>
-                        🔒 <strong>An toàn tuyệt đối:</strong> Hệ thống KHÔNG BAO GIỜ yêu cầu bạn cung cấp Private Key hay 12 từ khóa bí mật. Bạn chỉ ký số xác thực chủ quyền ví (miễn phí 100%) khi muốn kết nối ví cá nhân.
-                    </p>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 14 }}>
                     <button
                         type="button"
                         className="btn btn-primary"
