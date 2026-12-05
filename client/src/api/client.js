@@ -92,6 +92,8 @@ export const tripAPI = {
             body: JSON.stringify(data),
         }),
 
+    remove: (id) => request(`/trips/${id}`, { method: 'DELETE' }),
+
     // Activities (kế hoạch chuyến đi)
     addActivity: (tripId, data) =>
         request(`/trips/${tripId}/activities`, {

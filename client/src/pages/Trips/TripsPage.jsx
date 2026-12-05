@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { tripAPI, adminAPI } from '../../api/client.js';
 import {
     Plane, Plus, X, MapPin, Eye, Calendar, Target, CreditCard, FileText, Filter,
-    Clock, Trash2, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
+    Clock, Trash2, Edit2, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
     CheckCircle2, Circle, DollarSign,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -77,6 +77,13 @@ export default function TripsPage() {
         type: 'meeting', estimatedCost: '',
     });
     const [actLoading, setActLoading] = useState(false);
+    const [editingTrip, setEditingTrip] = useState(null);
+    const [editForm, setEditForm] = useState({
+        destination: '', workLocation: '', purpose: '',
+        startDate: '', endDate: '', budget: '', status: 'PLANNED',
+    });
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [deletingTripId, setDeletingTripId] = useState(null);
 
     const fetchTrips = async () => {
         try {
@@ -103,8 +110,25 @@ export default function TripsPage() {
         }
     }, []);
 
+    const canManageTripRecord = (trip) => {
+        if (!trip || !currentUser) return false;
+        if (trip.userId === currentUser.id) return true;
+        if (currentUser.role === 'ADMIN') return true;
+        if (isManager) {
+            return (
+                (currentUser.departmentId && trip.user?.departmentId === currentUser.departmentId) ||
+                deptEmployees.some(e => e.id === trip.userId)
+            );
+        }
+        return false;
+    };
+
     const handleCreate = async (e) => {
         e.preventDefault();
+        if (new Date(form.endDate) < new Date(form.startDate)) {
+            toast('Ngày về không được trước ngày đi', 'error');
+            return;
+        }
         try {
             const payload = { ...form };
             // Manager gửi userId nếu chọn nhân viên
@@ -116,6 +140,75 @@ export default function TripsPage() {
             fetchTrips();
         } catch (err) {
             toast(err.message, 'error');
+        }
+    };
+
+    const openEditModal = (trip) => {
+        if (!trip) return;
+        const toDateInput = (val) => val ? new Date(val).toISOString().slice(0, 10) : '';
+        setEditingTrip(trip.id);
+        setEditForm({
+            destination: trip.destination || '',
+            workLocation: trip.workLocation || '',
+            purpose: trip.purpose || '',
+            startDate: toDateInput(trip.startDate),
+            endDate: toDateInput(trip.endDate),
+            budget: trip.budget != null ? String(Math.round(trip.budget)) : '',
+            status: trip.status || 'PLANNED',
+        });
+    };
+
+    const handleUpdateTrip = async (e) => {
+        e.preventDefault();
+        if (!editingTrip) return;
+        if (new Date(editForm.endDate) < new Date(editForm.startDate)) {
+            toast('Ngày về không được trước ngày đi', 'error');
+            return;
+        }
+        setSavingEdit(true);
+        try {
+            const res = await tripAPI.update(editingTrip, editForm);
+            toast('Đã cập nhật chuyến công tác!', 'success');
+            if (selectedTrip === editingTrip && res.data) {
+                setTripDetail(prev => prev ? {
+                    ...prev,
+                    ...res.data,
+                    activities: prev.activities,
+                    expenses: prev.expenses,
+                } : prev);
+            }
+            setEditingTrip(null);
+            fetchTrips();
+        } catch (err) {
+            toast(err.message || 'Cập nhật thất bại', 'error');
+        } finally {
+            setSavingEdit(false);
+        }
+    };
+
+    const handleDeleteTrip = async (trip) => {
+        if (!trip) return;
+        const expenseCount = trip.expenses?.length || 0;
+        if (expenseCount > 0) {
+            toast(`Không thể xóa chuyến công tác này vì đã có ${expenseCount} hóa đơn được tải lên.`, 'warning');
+            return;
+        }
+        if (!window.confirm(`Bạn có chắc muốn xóa chuyến công tác "${trip.destination}"?`)) return;
+        setDeletingTripId(trip.id);
+        try {
+            await tripAPI.remove(trip.id);
+            toast('Đã xóa chuyến công tác!', 'success');
+            if (selectedTrip === trip.id) {
+                closeTripDetail();
+            }
+            if (editingTrip === trip.id) {
+                setEditingTrip(null);
+            }
+            fetchTrips();
+        } catch (err) {
+            toast(err.message || 'Không thể xóa chuyến công tác', 'error');
+        } finally {
+            setDeletingTripId(null);
         }
     };
 
@@ -221,12 +314,14 @@ export default function TripsPage() {
     const completedCount = (tripDetail?.activities || []).filter(a => a.completed).length;
     const totalActivities = tripDetail?.activities?.length || 0;
 
-    const isOwner = tripDetail?.userId === currentUser?.id;
-    const isManagerOfTrip = isManager && deptEmployees.some(e => e.id === tripDetail?.userId);
-    const canManageTrip = isOwner || currentUser?.role === 'ADMIN' || isManagerOfTrip;
+    const canManageTrip = canManageTripRecord(tripDetail);
 
     return (
         <div>
+            <datalist id="dest-suggestions">
+                {POPULAR_DESTINATIONS.map((d) => <option key={d} value={d} />)}
+            </datalist>
+
             <div className="page-header">
                 <h1>Chuyến công tác</h1>
                 <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
@@ -243,9 +338,6 @@ export default function TripsPage() {
                             <input className="form-input" placeholder="Nhập hoặc chọn điểm đến" value={form.destination}
                                 onChange={(e) => setForm({ ...form, destination: e.target.value })} required
                                 list="dest-suggestions" />
-                            <datalist id="dest-suggestions">
-                                {POPULAR_DESTINATIONS.map((d) => <option key={d} value={d} />)}
-                            </datalist>
                         </div>
                         <div className="form-group">
                             <label>Địa điểm làm việc</label>
@@ -369,6 +461,8 @@ export default function TripsPage() {
                             }).map((t) => {
                                 const status = TRIP_STATUS[t.status] || TRIP_STATUS.PLANNED;
                                 const totalExpenses = t.expenses?.reduce((sum, e) => sum + e.amount, 0) || 0;
+                                const hasExpenses = (t.expenses?.length || 0) > 0;
+                                const canManage = canManageTripRecord(t);
                                 return (
                                     <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => viewTripDetail(t.id)}>
                                         <td style={{ fontWeight: 600 }}>
@@ -388,9 +482,46 @@ export default function TripsPage() {
                                         <td>{totalExpenses.toLocaleString('vi-VN')}đ</td>
                                         <td><span className={`badge ${status.className}`}>{status.label}</span></td>
                                         <td>
-                                            <button className="btn btn-sm btn-secondary" onClick={(e) => { e.stopPropagation(); viewTripDetail(t.id); }}>
-                                                <Eye size={14} />
-                                            </button>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-secondary"
+                                                    onClick={() => viewTripDetail(t.id)}
+                                                    title="Xem chi tiết"
+                                                >
+                                                    <Eye size={14} />
+                                                </button>
+                                                {canManage && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-secondary"
+                                                            onClick={() => openEditModal(t)}
+                                                            title="Sửa chuyến công tác"
+                                                        >
+                                                            <Edit2 size={14} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm"
+                                                            onClick={() => handleDeleteTrip(t)}
+                                                            disabled={hasExpenses || deletingTripId === t.id}
+                                                            title={hasExpenses
+                                                                ? `Không thể xóa vì đã có ${t.expenses.length} hóa đơn được tải lên`
+                                                                : 'Xóa chuyến công tác'}
+                                                            style={{
+                                                                background: hasExpenses ? 'rgba(148,163,184,0.12)' : 'rgba(239,68,68,0.1)',
+                                                                color: hasExpenses ? 'var(--color-text-muted)' : '#ef4444',
+                                                                border: '1px solid transparent',
+                                                                cursor: hasExpenses ? 'not-allowed' : 'pointer',
+                                                                opacity: hasExpenses ? 0.55 : 1,
+                                                            }}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -481,6 +612,48 @@ export default function TripsPage() {
                                                 )}
                                             </div>
                                         </div>
+                                        {canManageTrip && (
+                                            <div style={{
+                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                flexWrap: 'wrap', gap: 10, marginTop: 14, paddingTop: 14,
+                                                borderTop: '1px solid var(--color-border)',
+                                            }}>
+                                                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                                                    {(tripDetail.expenses?.length || 0) > 0
+                                                        ? `Chuyến công tác đã có ${tripDetail.expenses.length} hóa đơn nên không thể xóa.`
+                                                        : 'Chưa có hóa đơn phát sinh — bạn có thể chỉnh sửa hoặc xóa chuyến này.'}
+                                                </span>
+                                                <div style={{ display: 'flex', gap: 8 }}>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-secondary"
+                                                        onClick={() => openEditModal(tripDetail)}
+                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                                    >
+                                                        <Edit2 size={13} /> Sửa thông tin
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm"
+                                                        onClick={() => handleDeleteTrip(tripDetail)}
+                                                        disabled={(tripDetail.expenses?.length || 0) > 0 || deletingTripId === tripDetail.id}
+                                                        title={(tripDetail.expenses?.length || 0) > 0
+                                                            ? 'Không thể xóa vì đã có hóa đơn được tải lên'
+                                                            : 'Xóa chuyến công tác'}
+                                                        style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                                                            background: (tripDetail.expenses?.length || 0) > 0 ? 'rgba(148,163,184,0.12)' : 'rgba(239,68,68,0.1)',
+                                                            color: (tripDetail.expenses?.length || 0) > 0 ? 'var(--color-text-muted)' : '#ef4444',
+                                                            border: '1px solid transparent',
+                                                            cursor: (tripDetail.expenses?.length || 0) > 0 ? 'not-allowed' : 'pointer',
+                                                            opacity: (tripDetail.expenses?.length || 0) > 0 ? 0.55 : 1,
+                                                        }}
+                                                    >
+                                                        <Trash2 size={13} /> Xóa chuyến
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 
@@ -750,6 +923,112 @@ export default function TripsPage() {
                                 )}
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* ════════════ Edit Trip Modal ════════════ */}
+            {editingTrip && (
+                <div className="modal-overlay" onClick={() => !savingEdit && setEditingTrip(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 600 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title">Sửa chuyến công tác</h2>
+                            <button className="modal-close" onClick={() => !savingEdit && setEditingTrip(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <form onSubmit={handleUpdateTrip} className="modal-body">
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                                <div className="form-group">
+                                    <label>Điểm đến *</label>
+                                    <input
+                                        className="form-input"
+                                        placeholder="Nhập hoặc chọn điểm đến"
+                                        value={editForm.destination}
+                                        onChange={(e) => setEditForm({ ...editForm, destination: e.target.value })}
+                                        list="dest-suggestions"
+                                        required
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Địa điểm làm việc</label>
+                                    <input
+                                        className="form-input"
+                                        placeholder="Công ty ABC, 123 Nguyễn Văn Linh"
+                                        value={editForm.workLocation}
+                                        onChange={(e) => setEditForm({ ...editForm, workLocation: e.target.value })}
+                                    />
+                                </div>
+                                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                                    <label>Mục đích</label>
+                                    <input
+                                        className="form-input"
+                                        placeholder="Họp đối tác + khảo sát thị trường"
+                                        value={editForm.purpose}
+                                        onChange={(e) => setEditForm({ ...editForm, purpose: e.target.value })}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Ngày đi *</label>
+                                    <input
+                                        className="form-input"
+                                        type="date"
+                                        value={editForm.startDate}
+                                        onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Ngày về *</label>
+                                    <input
+                                        className="form-input"
+                                        type="date"
+                                        value={editForm.endDate}
+                                        onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Ngân sách (VNĐ) *</label>
+                                    <input
+                                        className="form-input"
+                                        placeholder="5.000.000"
+                                        value={editForm.budget ? formatNumber(editForm.budget) : ''}
+                                        onChange={(e) => {
+                                            const raw = e.target.value.replace(/\D/g, '');
+                                            setEditForm({ ...editForm, budget: raw });
+                                        }}
+                                        required
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Trạng thái</label>
+                                    <select
+                                        className="form-input"
+                                        value={editForm.status}
+                                        onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                                    >
+                                        <option value="PLANNED">Đã lên kế hoạch</option>
+                                        <option value="ONGOING">Đang diễn ra</option>
+                                        <option value="COMPLETED">Hoàn thành</option>
+                                        <option value="CANCELLED">Đã hủy</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setEditingTrip(null)}
+                                    disabled={savingEdit}
+                                >
+                                    Hủy
+                                </button>
+                                <button type="submit" className="btn btn-primary" disabled={savingEdit}>
+                                    {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

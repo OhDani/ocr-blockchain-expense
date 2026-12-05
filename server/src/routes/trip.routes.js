@@ -84,7 +84,7 @@ router.get('/', async (req, res, next) => {
         const trips = await prisma.trip.findMany({
             where,
             include: {
-                user: { select: { id: true, name: true, department: { select: { name: true } } } },
+                user: { select: { id: true, name: true, departmentId: true, department: { select: { name: true } } } },
                 expenses: {
                     select: { id: true, amount: true, status: true, invoiceType: true },
                 },
@@ -106,7 +106,7 @@ router.get('/:id', async (req, res, next) => {
         const trip = await prisma.trip.findUnique({
             where: { id: req.params.id },
             include: {
-                user: { select: { id: true, name: true, department: { select: { name: true } } } },
+                user: { select: { id: true, name: true, departmentId: true, department: { select: { name: true } } } },
                 expenses: {
                     orderBy: { createdAt: 'desc' },
                 },
@@ -168,17 +168,98 @@ async function canManageTrip(tripId, reqUser) {
 }
 
 /**
- * PATCH /api/trips/:id — Cập nhật trạng thái chuyến công tác
+ * PATCH /api/trips/:id — Cập nhật thông tin hoặc trạng thái chuyến công tác
  */
 router.patch('/:id', async (req, res, next) => {
     try {
-        const { status } = req.body;
+        const { destination, workLocation, purpose, startDate, endDate, budget, status } = req.body;
         const validStatuses = ['PLANNED', 'ONGOING', 'COMPLETED', 'CANCELLED'];
 
         if (status && !validStatuses.includes(status)) {
-            return res.status(400).json({ success: false, error: 'Status không hợp lệ' });
+            return res.status(400).json({ success: false, error: 'Trạng thái chuyến công tác không hợp lệ' });
         }
 
+        const { allowed, trip, notFound } = await canManageTrip(req.params.id, req.user);
+        if (notFound) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy chuyến công tác' });
+        }
+        if (!allowed) {
+            return res.status(403).json({
+                success: false,
+                error: 'Bạn không có quyền chỉnh sửa chuyến công tác này (chỉ chủ chuyến, Trưởng phòng bộ phận hoặc Admin mới được phép)',
+            });
+        }
+
+        const data = {};
+        if (destination !== undefined) {
+            const trimmed = String(destination).trim();
+            if (!trimmed) {
+                return res.status(400).json({ success: false, error: 'Điểm đến không được để trống' });
+            }
+            data.destination = trimmed;
+        }
+        if (workLocation !== undefined) {
+            data.workLocation = workLocation ? String(workLocation).trim() : null;
+        }
+        if (purpose !== undefined) {
+            data.purpose = purpose ? String(purpose).trim() : null;
+        }
+        if (startDate !== undefined) {
+            const parsedStart = new Date(startDate);
+            if (Number.isNaN(parsedStart.getTime())) {
+                return res.status(400).json({ success: false, error: 'Ngày đi không hợp lệ' });
+            }
+            data.startDate = parsedStart;
+        }
+        if (endDate !== undefined) {
+            const parsedEnd = new Date(endDate);
+            if (Number.isNaN(parsedEnd.getTime())) {
+                return res.status(400).json({ success: false, error: 'Ngày về không hợp lệ' });
+            }
+            data.endDate = parsedEnd;
+        }
+        const effectiveStart = data.startDate || trip.startDate;
+        const effectiveEnd = data.endDate || trip.endDate;
+        if (effectiveEnd < effectiveStart) {
+            return res.status(400).json({ success: false, error: 'Ngày về không được trước ngày đi' });
+        }
+        if (budget !== undefined) {
+            const parsedBudget = parseFloat(budget);
+            if (Number.isNaN(parsedBudget) || parsedBudget <= 0) {
+                return res.status(400).json({ success: false, error: 'Ngân sách phải lớn hơn 0' });
+            }
+            data.budget = parsedBudget;
+        }
+        if (status !== undefined) {
+            data.status = status;
+        }
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ success: false, error: 'Không có thông tin cần cập nhật' });
+        }
+
+        const updated = await prisma.trip.update({
+            where: { id: req.params.id },
+            data,
+            include: {
+                user: { select: { id: true, name: true, departmentId: true, department: { select: { name: true } } } },
+                expenses: {
+                    select: { id: true, amount: true, status: true, invoiceType: true },
+                },
+            },
+        });
+
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        next(error);
+    }
+});
+
+/**
+ * DELETE /api/trips/:id — Xóa chuyến công tác (chỉ cho phép khi chưa có hóa đơn / chi phí nào)
+ */
+router.delete('/:id', async (req, res, next) => {
+    try {
         const { allowed, notFound } = await canManageTrip(req.params.id, req.user);
         if (notFound) {
             return res.status(404).json({ success: false, error: 'Không tìm thấy chuyến công tác' });
@@ -186,16 +267,22 @@ router.patch('/:id', async (req, res, next) => {
         if (!allowed) {
             return res.status(403).json({
                 success: false,
-                error: 'Bạn không có quyền thay đổi trạng thái chuyến công tác này (chỉ chủ chuyến, Trưởng phòng bộ phận hoặc Admin mới được phép)',
+                error: 'Bạn không có quyền xóa chuyến công tác này',
             });
         }
 
-        const updated = await prisma.trip.update({
-            where: { id: req.params.id },
-            data: { status },
+        const expenseCount = await prisma.expense.count({
+            where: { tripId: req.params.id },
         });
+        if (expenseCount > 0) {
+            return res.status(400).json({
+                success: false,
+                error: `Không thể xóa chuyến công tác này vì đã có ${expenseCount} hóa đơn / chi phí phát sinh`,
+            });
+        }
 
-        res.json({ success: true, data: updated });
+        await prisma.trip.delete({ where: { id: req.params.id } });
+        res.json({ success: true, message: 'Đã xóa chuyến công tác' });
     } catch (error) {
         next(error);
     }
