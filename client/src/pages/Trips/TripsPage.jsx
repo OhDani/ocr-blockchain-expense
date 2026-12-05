@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { tripAPI, adminAPI } from '../../api/client.js';
 import {
     Plane, Plus, X, MapPin, Eye, Calendar, Target, CreditCard, FileText, Filter,
-    Clock, Trash2, Edit2, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
+    Clock, Trash2, Edit2, AlertTriangle, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
     CheckCircle2, Circle, DollarSign,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -84,6 +84,7 @@ export default function TripsPage() {
     });
     const [savingEdit, setSavingEdit] = useState(false);
     const [deletingTripId, setDeletingTripId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const fetchTrips = async () => {
         try {
@@ -186,18 +187,24 @@ export default function TripsPage() {
         }
     };
 
-    const handleDeleteTrip = async (trip) => {
+    const openDeleteModal = (trip) => {
         if (!trip) return;
         const expenseCount = trip.expenses?.length || 0;
         if (expenseCount > 0) {
             toast(`Không thể xóa chuyến công tác này vì đã có ${expenseCount} hóa đơn được tải lên.`, 'warning');
             return;
         }
-        if (!window.confirm(`Bạn có chắc muốn xóa chuyến công tác "${trip.destination}"?`)) return;
+        setDeleteTarget(trip);
+    };
+
+    const confirmDeleteTrip = async () => {
+        if (!deleteTarget) return;
+        const trip = deleteTarget;
         setDeletingTripId(trip.id);
         try {
             await tripAPI.remove(trip.id);
             toast('Đã xóa chuyến công tác!', 'success');
+            setDeleteTarget(null);
             if (selectedTrip === trip.id) {
                 closeTripDetail();
             }
@@ -504,7 +511,7 @@ export default function TripsPage() {
                                                         <button
                                                             type="button"
                                                             className="btn btn-sm"
-                                                            onClick={() => handleDeleteTrip(t)}
+                                                            onClick={() => openDeleteModal(t)}
                                                             disabled={hasExpenses || deletingTripId === t.id}
                                                             title={hasExpenses
                                                                 ? `Không thể xóa vì đã có ${t.expenses.length} hóa đơn được tải lên`
@@ -635,7 +642,7 @@ export default function TripsPage() {
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm"
-                                                        onClick={() => handleDeleteTrip(tripDetail)}
+                                                        onClick={() => openDeleteModal(tripDetail)}
                                                         disabled={(tripDetail.expenses?.length || 0) > 0 || deletingTripId === tripDetail.id}
                                                         title={(tripDetail.expenses?.length || 0) > 0
                                                             ? 'Không thể xóa vì đã có hóa đơn được tải lên'
@@ -1029,6 +1036,79 @@ export default function TripsPage() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* ════════════ Delete Trip Confirm Modal ════════════ */}
+            {deleteTarget && (
+                <div className="modal-overlay" onClick={() => !deletingTripId && setDeleteTarget(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#ef4444' }}>
+                                <AlertTriangle size={18} />
+                                Xác nhận xóa chuyến công tác
+                            </h2>
+                            <button className="modal-close" onClick={() => !deletingTripId && setDeleteTarget(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ margin: '0 0 14px', fontSize: 14, lineHeight: 1.5 }}>
+                                Bạn có chắc chắn muốn xóa chuyến công tác đến <strong>{deleteTarget.destination}</strong>?
+                            </p>
+                            <div style={{
+                                padding: '12px 14px',
+                                borderRadius: 10,
+                                background: 'rgba(239, 68, 68, 0.06)',
+                                border: '1px solid rgba(239, 68, 68, 0.2)',
+                                fontSize: 13,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 6,
+                                marginBottom: 16,
+                            }}>
+                                <div>
+                                    <span style={{ color: 'var(--color-text-muted)' }}>Thời gian: </span>
+                                    <strong>
+                                        {new Date(deleteTarget.startDate).toLocaleDateString('vi-VN')} → {new Date(deleteTarget.endDate).toLocaleDateString('vi-VN')}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span style={{ color: 'var(--color-text-muted)' }}>Ngân sách: </span>
+                                    <strong>{Number(deleteTarget.budget || 0).toLocaleString('vi-VN')}đ</strong>
+                                </div>
+                                {deleteTarget.user?.name && (
+                                    <div>
+                                        <span style={{ color: 'var(--color-text-muted)' }}>Người tạo: </span>
+                                        <strong>{deleteTarget.user.name}</strong>
+                                    </div>
+                                )}
+                            </div>
+                            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
+                                Chuyến công tác chưa có hóa đơn nào. Sau khi xóa, dữ liệu chuyến và lịch trình kế hoạch đi kèm sẽ bị xóa vĩnh viễn.
+                            </p>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setDeleteTarget(null)}
+                                    disabled={Boolean(deletingTripId)}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={confirmDeleteTrip}
+                                    disabled={Boolean(deletingTripId)}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                >
+                                    <Trash2 size={14} />
+                                    {deletingTripId ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
