@@ -370,7 +370,7 @@ router.post('/wallet/link', async (req, res, next) => {
 });
 
 /**
- * GET /api/user/wallet/status — Kiểm tra trạng thái ví trên Blockchain (đăng ký on-chain & số dư vVND)
+ * GET /api/user/wallet/status — Kiểm tra trạng thái ví trực tiếp từ Blockchain (đăng ký on-chain & số dư vVND)
  */
 router.get('/wallet/status', async (req, res, next) => {
     try {
@@ -383,17 +383,24 @@ router.get('/wallet/status', async (req, res, next) => {
             return res.json({ success: true, data: { hasWallet: false } });
         }
 
-        let isRegistered = false;
-        let vVNDBalance = 0;
+        const forceRefresh = req.query.refresh === '1';
+        let isRegistered = null;
+        let vVNDBalance = null;
+        let syncError = false;
 
-        if (isBlockchainReady()) {
-            try {
-                isRegistered = await checkEmployeeRegisteredOnChain(user.walletAddress);
-                const bal = await getVNDBalance(user.walletAddress);
-                if (bal !== null) vVNDBalance = bal;
-            } catch (err) {
-                console.warn('⚠️ Lỗi kiểm tra blockchain status:', err.message);
+        try {
+            const [regStatus, bal] = await Promise.all([
+                checkEmployeeRegisteredOnChain(user.walletAddress, forceRefresh),
+                getVNDBalance(user.walletAddress, forceRefresh),
+            ]);
+            isRegistered = regStatus;
+            vVNDBalance = bal;
+            if (regStatus === null || bal === null) {
+                syncError = true;
             }
+        } catch (err) {
+            syncError = true;
+            console.warn('⚠️ Lỗi kiểm tra blockchain status:', err.message);
         }
 
         res.json({
@@ -405,6 +412,7 @@ router.get('/wallet/status', async (req, res, next) => {
                 isRegisteredOnChain: isRegistered,
                 balance: vVNDBalance,
                 tokenBalance: vVNDBalance,
+                syncError,
             },
         });
     } catch (error) {

@@ -3,7 +3,7 @@
  */
 
 import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI } from '../api/client.js';
+import { authAPI, userAPI } from '../api/client.js';
 
 const AuthContext = createContext(null);
 
@@ -11,15 +11,32 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    // Kiểm tra token khi app load
+    // Kiểm tra token khi app load & đồng bộ thông tin user mới nhất từ server (walletAddress, phòng ban...)
     useEffect(() => {
         const token = localStorage.getItem('token');
         const savedUser = localStorage.getItem('user');
 
         if (token && savedUser) {
-            setUser(JSON.parse(savedUser));
+            try {
+                setUser(JSON.parse(savedUser));
+            } catch {
+                localStorage.removeItem('user');
+            }
         }
         setLoading(false);
+
+        if (token) {
+            userAPI.me()
+                .then((res) => {
+                    if (res?.success && res?.data) {
+                        localStorage.setItem('user', JSON.stringify(res.data));
+                        setUser(res.data);
+                    }
+                })
+                .catch(() => {
+                    // Bỏ qua nếu mạng lỗi tạm thời; 401 đã được client.js tự xử lý
+                });
+        }
     }, []);
 
     const login = async (email, password) => {

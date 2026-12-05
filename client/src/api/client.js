@@ -252,7 +252,8 @@ export const userAPI = {
             method: 'POST',
             body: JSON.stringify(data),
         }),
-    walletStatus: () => request('/user/wallet/status'),
+    walletStatus: (forceRefresh = false) =>
+        request(`/user/wallet/status${forceRefresh ? '?refresh=1' : ''}`),
 };
 
 // ──────── Notifications ────────

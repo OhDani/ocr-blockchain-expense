@@ -41,22 +41,41 @@ export default function SettingsPage() {
     const [showNoMetaMaskModal, setShowNoMetaMaskModal] = useState(false);
     const [showGuideModal, setShowGuideModal] = useState(false);
     const [guideTab, setGuideTab] = useState('steps'); // 'steps' | 'no-wallet' | 'faq'
+    const [vvndAdded, setVvndAdded] = useState(false);
 
-    const fetchWalletStatus = useCallback(() => {
+    const addedTokenStorageKey = user?.walletAddress
+        ? `vvnd_added_${user.walletAddress.toLowerCase()}_${VVND_TOKEN_ADDRESS.toLowerCase()}`
+        : null;
+
+    useEffect(() => {
+        setVvndAdded(Boolean(addedTokenStorageKey && localStorage.getItem(addedTokenStorageKey) === '1'));
+    }, [addedTokenStorageKey]);
+
+    const fetchWalletStatus = useCallback((manual = false) => {
         setLoadingWalletStatus(true);
-        userAPI.walletStatus()
+        userAPI.walletStatus(manual)
             .then(res => {
                 if (res.success && res.data) {
                     setWalletStatus(res.data);
+                    if (manual) {
+                        if (res.data.syncError || res.data.balance == null) {
+                            toast('Mạng Blockchain đang phản hồi chậm, vui lòng thử lại sau vài giây.', 'warning');
+                        } else {
+                            toast(`Đã đồng bộ số dư ví: ${Number(res.data.balance).toLocaleString('vi-VN')} vVND`, 'success');
+                        }
+                    }
                 }
             })
             .catch(err => {
                 console.warn('Lỗi kiểm tra ví on-chain:', err.message);
+                if (manual) {
+                    toast(err.message || 'Không thể đồng bộ số dư từ Blockchain', 'error');
+                }
             })
             .finally(() => {
                 setLoadingWalletStatus(false);
             });
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         userAPI.departments().then(res => setDepts(res.data)).catch(console.error);
@@ -143,6 +162,7 @@ export default function SettingsPage() {
     };
 
     const handleAddTokenToMetaMask = async () => {
+        if (vvndAdded) return;
         if (typeof window === 'undefined' || !window.ethereum) {
             toast('Không tìm thấy tiện ích MetaMask trên trình duyệt.', 'warning');
             return;
@@ -160,6 +180,10 @@ export default function SettingsPage() {
                 },
             });
             if (added) {
+                if (addedTokenStorageKey) {
+                    localStorage.setItem(addedTokenStorageKey, '1');
+                }
+                setVvndAdded(true);
                 toast('Đã thêm token vVND vào ví MetaMask thành công!', 'success');
             }
         } catch (err) {
@@ -365,7 +389,7 @@ export default function SettingsPage() {
                         <button
                             type="button"
                             className="btn btn-sm btn-secondary"
-                            onClick={fetchWalletStatus}
+                            onClick={() => fetchWalletStatus(true)}
                             disabled={loadingWalletStatus}
                             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                             title="Đồng bộ số dư và trạng thái ví từ Blockchain Linea Sepolia"
@@ -455,42 +479,62 @@ export default function SettingsPage() {
                         {/* On-chain balance & registration info */}
                         <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
                             <div>
-                                <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Số dư vVND (1 vVND = 1 VNĐ)</div>
+                                <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Số dư ví hiện có (1 vVND = 1 VNĐ)</div>
                                 <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--color-primary)' }}>
-                                    {walletStatus?.balance !== undefined
+                                    {walletStatus?.balance != null
                                         ? `${Number(walletStatus.balance).toLocaleString('vi-VN')} vVND`
-                                        : '0 vVND'}
+                                        : user.walletAddress
+                                            ? <span style={{ fontSize: 13, color: 'var(--color-text-muted)', fontWeight: 500 }}>Đang đồng bộ...</span>
+                                            : '0 vVND'}
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={handleAddTokenToMetaMask}
-                                    style={{
-                                        background: 'none',
-                                        border: '1px solid var(--color-border)',
-                                        borderRadius: 4,
-                                        padding: '2px 8px',
-                                        fontSize: 11,
-                                        color: 'var(--color-primary)',
-                                        cursor: 'pointer',
-                                        marginTop: 4,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 4
-                                    }}
-                                    title="Thêm token vVND vào ví MetaMask để hiển thị số dư trực tiếp trong ví"
-                                >
-                                    <PlusCircle size={11} /> Thêm vVND vào MetaMask
-                                </button>
+                                {user.walletAddress && (
+                                    <button
+                                        type="button"
+                                        onClick={handleAddTokenToMetaMask}
+                                        disabled={vvndAdded}
+                                        style={{
+                                            background: vvndAdded ? 'rgba(16, 185, 129, 0.08)' : 'none',
+                                            border: vvndAdded ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--color-border)',
+                                            borderRadius: 4,
+                                            padding: '2px 8px',
+                                            fontSize: 11,
+                                            color: vvndAdded ? '#10b981' : 'var(--color-primary)',
+                                            cursor: vvndAdded ? 'not-allowed' : 'pointer',
+                                            opacity: vvndAdded ? 0.8 : 1,
+                                            marginTop: 4,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4
+                                        }}
+                                        title={vvndAdded
+                                            ? 'Đã thêm token vVND vào ví MetaMask này rồi'
+                                            : 'Thêm token vVND vào ví MetaMask để hiển thị số dư trực tiếp trong ví'}
+                                    >
+                                        {vvndAdded ? (
+                                            <><CheckCircle2 size={11} /> Đã thêm vVND vào MetaMask</>
+                                        ) : (
+                                            <><PlusCircle size={11} /> Thêm vVND vào MetaMask</>
+                                        )}
+                                    </button>
+                                )}
                             </div>
                             <div>
                                 <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 2 }}>Hợp đồng thông minh (Smart Contract)</div>
                                 <div>
-                                    {walletStatus?.isRegisteredOnChain ? (
+                                    {!user.walletAddress ? (
+                                        <span className="badge badge-neutral" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                                            <AlertCircle size={12} /> Chưa liên kết ví
+                                        </span>
+                                    ) : walletStatus?.isRegisteredOnChain === true ? (
                                         <span className="badge badge-success" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                                             <CheckCircle2 size={12} /> Sẵn sàng nhận giải ngân
                                         </span>
-                                    ) : (
+                                    ) : walletStatus?.isRegisteredOnChain === false ? (
                                         <span className="badge badge-warning" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                                            <AlertCircle size={12} /> Chờ kích hoạt
+                                        </span>
+                                    ) : (
+                                        <span className="badge badge-neutral" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                                             <AlertCircle size={12} /> Đang đồng bộ Blockchain
                                         </span>
                                     )}

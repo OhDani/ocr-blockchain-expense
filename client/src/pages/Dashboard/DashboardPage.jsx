@@ -68,10 +68,10 @@ export default function DashboardPage() {
         setTimeout(() => setCopied(false), 2000);
     };
 
-    // Địa chỉ ví nhận & số dư an toàn (hỗ trợ cả backend alias và fallback từ user)
+    // Địa chỉ ví nhận & số dư an toàn trực tiếp từ Blockchain (tránh hiển thị 0đ giả khi RPC đang nghẽn)
     const activeWallet = walletInfo?.address || walletInfo?.walletAddress || user?.walletAddress;
-    const walletBalance = walletInfo?.balance ?? walletInfo?.tokenBalance ?? 0;
-    const isRegisteredOnChain = walletInfo?.isRegisteredOnChain || false;
+    const walletBalance = walletInfo?.balance ?? walletInfo?.tokenBalance ?? null;
+    const isRegisteredOnChain = walletInfo?.isRegisteredOnChain;
 
     // Tính toán số liệu thống kê dòng tiền
     const totalAmount = useMemo(() => expenses.reduce((sum, e) => sum + (e.amount || 0), 0), [expenses]);
@@ -103,14 +103,17 @@ export default function DashboardPage() {
         return dateMatched || trips[0];
     }, [trips]);
 
-    // Ngân sách chuyến công tác hiện tại
+    // Ngân sách chuyến công tác hiện tại & số tiền đã hoàn ứng cho chuyến gần nhất
     const tripStats = useMemo(() => {
         if (!activeTrip) return null;
         const tripExps = expenses.filter(e => e.tripId === activeTrip.id);
         const spent = tripExps.reduce((sum, e) => sum + (e.amount || 0), 0);
+        const reimbursed = tripExps
+            .filter(e => e.status === 'REIMBURSED')
+            .reduce((sum, e) => sum + (e.amount || 0), 0);
         const budget = activeTrip.budget || 0;
         const percent = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
-        return { spent, budget, percent };
+        return { spent, reimbursed, budget, percent };
     }, [activeTrip, expenses]);
 
     // Dữ liệu biểu đồ trạng thái (Donut Chart)
@@ -282,8 +285,11 @@ export default function DashboardPage() {
                                         {copied ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
                                     </button>
                                     <span className="wallet-card__network">Linea zkEVM</span>
-                                    <span className={`badge ${isRegisteredOnChain ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: 11, padding: '2px 8px' }}>
-                                        {isRegisteredOnChain ? '✓ On-chain Verified' : 'Chờ kích hoạt'}
+                                    <span
+                                        className={`badge ${isRegisteredOnChain === true ? 'badge-success' : isRegisteredOnChain === false ? 'badge-warning' : 'badge-neutral'}`}
+                                        style={{ fontSize: 11, padding: '2px 8px' }}
+                                    >
+                                        {isRegisteredOnChain === true ? 'Đã xác thực On-chain' : isRegisteredOnChain === false ? 'Chờ kích hoạt' : 'Đang đồng bộ...'}
                                     </span>
                                 </div>
                             ) : (
@@ -297,11 +303,25 @@ export default function DashboardPage() {
 
                 <div className="wallet-card__right">
                     {activeWallet ? (
-                        <div className="wallet-card__balance-block">
-                            <span className="wallet-card__balance-label">Số dư khả dụng:</span>
-                            <span className="wallet-card__balance-val">
-                                {Number(walletBalance).toLocaleString('vi-VN')} <small>vVND</small>
-                            </span>
+                        <div className="wallet-card__balances">
+                            <div className="wallet-card__balance-block">
+                                <span className="wallet-card__balance-label">Số dư ví hiện có:</span>
+                                <span className="wallet-card__balance-val">
+                                    {walletBalance !== null ? (
+                                        <>{Number(walletBalance).toLocaleString('vi-VN')} <small>vVND</small></>
+                                    ) : (
+                                        <small style={{ color: 'var(--color-text-muted)' }}>Đang đồng bộ...</small>
+                                    )}
+                                </span>
+                            </div>
+                            {activeTrip && (
+                                <div className="wallet-card__balance-block wallet-card__balance-block--divider" title={`Tổng tiền đã hoàn ứng cho chuyến ${activeTrip.destination}`}>
+                                    <span className="wallet-card__balance-label">Hoàn ứng chuyến gần nhất:</span>
+                                    <span className="wallet-card__balance-val wallet-card__balance-val--secondary">
+                                        {(tripStats?.reimbursed || 0).toLocaleString('vi-VN')} <small>đ</small>
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     ) : null}
                     <Link to="/settings" className="wallet-card__action-btn">

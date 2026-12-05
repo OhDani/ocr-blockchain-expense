@@ -25,11 +25,37 @@ let adminWallet = null;
 let expenseManagerContract = null;
 let mockVNDContract = null;
 
-// Cache số dư & trạng thái để tăng tốc API
+// Cache số dư & trạng thái trên RAM để tăng tốc API và tránh gián đoạn khi RPC chậm
 let cachedPoolBalance = null;
 let lastPoolFetchTime = 0;
 const POOL_CACHE_TTL = 45 * 1000; // 45 giây cache
 const registeredEmployeeCache = new Map();
+const vndBalanceCache = new Map();
+
+const FALLBACK_READ_RPCS = [
+    'https://linea-sepolia-rpc.publicnode.com',
+    'https://linea-sepolia.drpc.org',
+];
+
+function withTimeout(promise, ms = 4500) {
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RPC timeout')), ms)),
+    ]);
+}
+
+export function invalidatePoolBalanceCache() {
+    cachedPoolBalance = null;
+    lastPoolFetchTime = 0;
+}
+
+export function invalidateVNDBalanceCache(address) {
+    if (address) {
+        vndBalanceCache.delete(address.toLowerCase());
+    } else {
+        vndBalanceCache.clear();
+    }
+}
 
 /**
  * Khởi tạo kết nối blockchain.
@@ -193,6 +219,12 @@ export async function validateExpenseOnChain(expenseId, approved) {
         const tx = await expenseManagerContract.validateExpense(expenseId, approved);
         const receipt = await tx.wait();
 
+        // Xóa cache ngay sau khi giải ngân thành công để số dư Quỹ & Ví đồng bộ tức thì
+        if (approved) {
+            invalidatePoolBalanceCache();
+            invalidateVNDBalanceCache();
+        }
+
         return {
             txHash: receipt.hash,
             gasUsed: receipt.gasUsed.toString(),
@@ -223,12 +255,47 @@ export async function getCompanyPoolBalance(forceRefresh = false) {
 }
 
 /**
- * Lấy số dư vVND của 1 ví.
+ * Lấy số dư vVND của 1 ví trực tiếp từ Smart Contract (hỗ trợ đa RPC fallback + RAM cache khi mạng nghẽn).
  */
-export async function getVNDBalance(address) {
-    if (!mockVNDContract) return null;
-    const balance = await mockVNDContract.balanceOf(address);
-    return Number(balance);
+export async function getVNDBalance(address, forceRefresh = false) {
+    if (!address) return null;
+    const key = address.toLowerCase();
+    const vndAddress = process.env.VVND_CONTRACT_ADDRESS;
+
+    // 1. Thử đọc qua contract chính (có timeout 4.5s tránh treo)
+    if (mockVNDContract) {
+        try {
+            const balance = await withTimeout(mockVNDContract.balanceOf(address));
+            const num = Number(balance);
+            vndBalanceCache.set(key, num);
+            return num;
+        } catch (err) {
+            console.warn(`⚠️ RPC chính đọc số dư vVND chậm/lỗi (${address}):`, err.message);
+        }
+    }
+
+    // 2. Fallback sang RPC công cộng dự phòng của Linea Sepolia
+    if (vndAddress) {
+        const vndABI = loadABI('MockVND.sol', 'MockVND');
+        for (const fallbackUrl of FALLBACK_READ_RPCS) {
+            try {
+                const fbProvider = new ethers.JsonRpcProvider(fallbackUrl);
+                const fbContract = new ethers.Contract(vndAddress, vndABI, fbProvider);
+                const balance = await withTimeout(fbContract.balanceOf(address));
+                const num = Number(balance);
+                vndBalanceCache.set(key, num);
+                return num;
+            } catch (fbErr) {
+                console.warn(`⚠️ Fallback RPC (${fallbackUrl}) lỗi:`, fbErr.message);
+            }
+        }
+    }
+
+    if (forceRefresh) {
+        vndBalanceCache.delete(key);
+        return null;
+    }
+    return vndBalanceCache.has(key) ? vndBalanceCache.get(key) : null;
 }
 
 /**
@@ -272,23 +339,47 @@ export async function registerEmployeeOnChain(walletAddress, role) {
  * @param {string} walletAddress - Địa chỉ ví Ethereum
  * @returns {Promise<boolean>}
  */
-export async function checkEmployeeRegisteredOnChain(walletAddress) {
-    if (!expenseManagerContract || !walletAddress) return false;
+export async function checkEmployeeRegisteredOnChain(walletAddress, forceRefresh = false) {
+    if (!walletAddress) return null;
     const addr = walletAddress.toLowerCase();
-    if (registeredEmployeeCache.has(addr)) {
+    if (!forceRefresh && registeredEmployeeCache.has(addr)) {
         return registeredEmployeeCache.get(addr);
     }
-    try {
-        const employeeData = await expenseManagerContract.employees(walletAddress);
-        const isReg = !!employeeData.registered;
-        if (isReg) {
-            registeredEmployeeCache.set(addr, true);
-        }
-        return isReg;
-    } catch (err) {
-        console.warn(`⚠️ Lỗi kiểm tra registered on-chain cho ${walletAddress}:`, err.message);
-        return false;
+    if (forceRefresh) {
+        registeredEmployeeCache.delete(addr);
     }
+
+    if (expenseManagerContract) {
+        try {
+            const employeeData = await withTimeout(expenseManagerContract.employees(walletAddress));
+            const isReg = !!employeeData.registered;
+            if (isReg) {
+                registeredEmployeeCache.set(addr, true);
+            }
+            return isReg;
+        } catch (err) {
+            console.warn(`⚠️ RPC chính kiểm tra registered lỗi (${walletAddress}):`, err.message);
+        }
+    }
+
+    const emAddress = process.env.EXPENSE_MANAGER_ADDRESS;
+    if (emAddress) {
+        const emABI = loadABI('ExpenseManager.sol', 'ExpenseManager');
+        for (const fallbackUrl of FALLBACK_READ_RPCS) {
+            try {
+                const fbProvider = new ethers.JsonRpcProvider(fallbackUrl);
+                const fbContract = new ethers.Contract(emAddress, emABI, fbProvider);
+                const employeeData = await withTimeout(fbContract.employees(walletAddress));
+                const isReg = !!employeeData.registered;
+                if (isReg) {
+                    registeredEmployeeCache.set(addr, true);
+                }
+                return isReg;
+            } catch {}
+        }
+    }
+
+    return null;
 }
 
 /**
