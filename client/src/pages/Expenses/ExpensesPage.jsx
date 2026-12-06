@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { expenseAPI } from '../../api/client.js';
-import { FileText, Eye, Search, AlertCircle, Trash2, X } from 'lucide-react';
+import { FileText, Eye, Search, AlertCircle, Trash2, X, Link2 } from 'lucide-react';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -21,6 +21,7 @@ export default function ExpensesPage() {
     const [expenses, setExpenses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedId, setSelectedId] = useState(null);
+    const [selectedTab, setSelectedTab] = useState('info');
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [appealModal, setAppealModal] = useState(null); // { id }
@@ -174,8 +175,9 @@ export default function ExpensesPage() {
                             <tbody>
                                 {paginatedExpenses.map((exp) => {
                                     const status = STATUS_MAP[exp.status] || STATUS_MAP.PENDING;
+                                    const hasChainTx = Boolean(exp.blockchainTx?.txHash && exp.blockchainTx.txHash !== 'FAILED');
                                     return (
-                                        <tr key={exp.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedId(exp.id)}>
+                                        <tr key={exp.id} style={{ cursor: 'pointer' }} onClick={() => { setSelectedTab('info'); setSelectedId(exp.id); }}>
                                             <td style={{ whiteSpace: 'nowrap' }}>{getCategoryLabel(exp.invoiceType)}</td>
                                             <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{exp.amount.toLocaleString('vi-VN')}đ</td>
                                             <td style={{ whiteSpace: 'nowrap' }}><span className={`badge ${status.className}`}>{status.label}</span></td>
@@ -200,14 +202,28 @@ export default function ExpensesPage() {
                                                 {new Date(exp.createdAt).toLocaleDateString('vi-VN')}
                                             </td>
                                             <td style={{ textAlign: 'center', paddingLeft: 8, paddingRight: 8 }} onClick={(e) => e.stopPropagation()}>
-                                                <button
-                                                    className="btn btn-sm btn-secondary"
-                                                    style={{ padding: '6px 10px' }}
-                                                    onClick={() => setSelectedId(exp.id)}
-                                                    title="Xem chi tiết"
-                                                >
-                                                    <Eye size={14} />
-                                                </button>
+                                                <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                                                    <button
+                                                        className="btn btn-sm btn-secondary"
+                                                        style={{ padding: '6px 10px' }}
+                                                        onClick={() => { setSelectedTab('info'); setSelectedId(exp.id); }}
+                                                        title="Xem chi tiết"
+                                                    >
+                                                        <Eye size={14} />
+                                                    </button>
+                                                    {hasChainTx && (
+                                                        <button
+                                                            className="btn btn-sm btn-secondary"
+                                                            style={{ padding: '6px 8px', color: '#2b9e9e' }}
+                                                            onClick={() => { setSelectedTab('blockchain'); setSelectedId(exp.id); }}
+                                                            title={exp.blockchainTx?.blockNumber
+                                                                ? `Kiểm tra giao dịch Block #${exp.blockchainTx.blockNumber}`
+                                                                : 'Kiểm tra dòng tiền & Block/Batch trên Blockchain'}
+                                                        >
+                                                            <Link2 size={14} />
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td style={{ paddingLeft: 4 }} onClick={(e) => e.stopPropagation()}>
                                                 <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-start' }}>
@@ -247,6 +263,7 @@ export default function ExpensesPage() {
             {selectedId && (
                 <ExpenseDetailModal
                     expenseId={selectedId}
+                    initialTab={selectedTab}
                     onClose={() => setSelectedId(null)}
                 />
             )}

@@ -17,14 +17,69 @@ import { evaluatePolicy } from '../services/policy/policyEngine.js';
 import { analyzeFraud } from '../services/policy/fraudEngine.js';
 import { hashBuffer } from '../utils/hash.js';
 import { normalizeCategory } from '../utils/categoryHelper.js';
+import { classifyRisk, normalizeFraudFlags } from '../utils/riskHelper.js';
 import {
     submitExpenseOnChain,
     validateExpenseOnChain,
+    getTransactionOnChainProof,
     isBlockchainReady,
 } from '../services/blockchain/blockchainService.js';
 
 const router = Router();
 const prisma = new PrismaClient();
+
+async function canAccessExpense(expense, reqUser) {
+    if (!expense || !reqUser) return false;
+    if (expense.userId === reqUser.id || reqUser.role === 'ADMIN') return true;
+    if (reqUser.role === 'MANAGER') {
+        const [manager, owner] = await Promise.all([
+            prisma.user.findUnique({ where: { id: reqUser.id }, select: { departmentId: true } }),
+            prisma.user.findUnique({ where: { id: expense.userId }, select: { departmentId: true } }),
+        ]);
+        return Boolean(manager?.departmentId && manager.departmentId === owner?.departmentId);
+    }
+    return false;
+}
+
+async function executeExpenseOnChain(amount, invoiceHash, employeeWallet) {
+    const bcAmount = Math.floor(amount);
+    const submitResult = await submitExpenseOnChain(bcAmount, invoiceHash, employeeWallet);
+    let txHash = submitResult.txHash;
+    let gasUsed = submitResult.gasUsed;
+    let blockNumber = submitResult.blockNumber ?? null;
+
+    if (submitResult.expenseId !== null) {
+        const validateResult = await validateExpenseOnChain(submitResult.expenseId, true);
+        txHash = validateResult.txHash || submitResult.txHash;
+        gasUsed = validateResult.gasUsed || submitResult.gasUsed;
+        blockNumber = validateResult.blockNumber ?? blockNumber;
+    }
+
+    return {
+        txHash,
+        submitTxHash: submitResult.txHash || null,
+        blockNumber,
+        expenseId: submitResult.expenseId,
+        gasUsed,
+    };
+}
+
+function attachRiskAssessment(expense) {
+    if (!expense) return expense;
+    const normalizedExpense = expense.fraudAnalysis?.fraudFlags
+        ? {
+            ...expense,
+            fraudAnalysis: {
+                ...expense.fraudAnalysis,
+                fraudFlags: normalizeFraudFlags(expense.fraudAnalysis.fraudFlags),
+            },
+        }
+        : expense;
+    return {
+        ...normalizedExpense,
+        riskAssessment: classifyRisk(normalizedExpense.fraudAnalysis?.fraudScore ?? 0),
+    };
+}
 
 // ──────── Multer config (memory storage — lưu vào DB thay vì disk) ────────
 const upload = multer({
@@ -198,24 +253,17 @@ router.post('/upload', upload.single('invoice'), async (req, res, next) => {
                 console.log(`ℹ️ Nhân viên ${targetUser.name} chưa liên kết ví Web3. Đơn giữ trạng thái APPROVED, chờ liên kết ví để giải ngân on-chain.`);
             } else {
                 try {
-                    const bcAmount = Math.floor(amount);
-                    console.log(`🔗 Blockchain: submitting ${bcAmount}đ | employee: ${targetUser.walletAddress}`);
-                    blockchainResult = await submitExpenseOnChain(bcAmount, invoiceHash, targetUser.walletAddress);
-                    console.log(`🔗 Blockchain: submitted, expenseId=${blockchainResult.expenseId}`);
-
-                    // Validate ngay (auto-approve → reimburse)
-                    if (blockchainResult.expenseId !== null) {
-                        console.log(`🔗 Blockchain: validating → auto reimburse...`);
-                        const validateResult = await validateExpenseOnChain(blockchainResult.expenseId, true);
-                        blockchainResult.validateTxHash = validateResult.txHash;
-                    }
+                    console.log(`🔗 Blockchain: submitting ${Math.floor(amount)}đ | employee: ${targetUser.walletAddress}`);
+                    blockchainResult = await executeExpenseOnChain(amount, invoiceHash, targetUser.walletAddress);
 
                     // Lưu BlockchainTx + cập nhật status REIMBURSED
                     await prisma.$transaction([
                         prisma.blockchainTx.create({
                             data: {
                                 expenseId: expense.id,
-                                txHash: blockchainResult.validateTxHash || blockchainResult.txHash,
+                                txHash: blockchainResult.txHash,
+                                submitTxHash: blockchainResult.submitTxHash,
+                                blockNumber: blockchainResult.blockNumber,
                                 blockchainId: blockchainResult.expenseId,
                                 gasUsed: blockchainResult.gasUsed,
                                 status: 'SUCCESS',
@@ -228,11 +276,10 @@ router.post('/upload', upload.single('invoice'), async (req, res, next) => {
                     ]);
 
                     expense.status = 'REIMBURSED';
-                    console.log(`✅ Blockchain: REIMBURSED | TX: ${blockchainResult.validateTxHash || blockchainResult.txHash}`);
+                    console.log(`✅ Blockchain: REIMBURSED | TX: ${blockchainResult.txHash} | Block: ${blockchainResult.blockNumber}`);
                 } catch (err) {
                     console.error('❌ Lỗi ghi nhận lên Blockchain:', err.message);
                     blockchainError = err.message;
-                    // Ghi BlockchainTx FAILED
                     await prisma.blockchainTx.create({
                         data: {
                             expenseId: expense.id,
@@ -249,7 +296,7 @@ router.post('/upload', upload.single('invoice'), async (req, res, next) => {
 
         console.log(`✅ Expense created: ${expense.id} | ${amount.toLocaleString()}đ | ${expense.status}`);
 
-        // Tạo thông báo cho Admin khi có hóa đơn mới cần duyệt
+        // Tạo thông báo thật theo trạng thái thực tế
         if (expense.status === 'PENDING') {
             const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
             for (const admin of admins) {
@@ -261,12 +308,20 @@ router.post('/upload', upload.single('invoice'), async (req, res, next) => {
                     expenseId: expense.id,
                 }).catch(() => { });
             }
+        } else if (expense.status === 'REIMBURSED') {
+            createNotification({
+                userId: expenseUserId,
+                type: 'expense_reimbursed',
+                title: 'Tự động hoàn ứng thành công',
+                message: `Hóa đơn ${amount.toLocaleString('vi-VN')}đ hợp lệ đã được giải ngân ${Math.floor(amount).toLocaleString('vi-VN')} vVND về ví của bạn.`,
+                expenseId: expense.id,
+            }).catch(() => { });
         }
 
         res.status(201).json({
             success: true,
             data: {
-                expense,
+                expense: attachRiskAssessment(expense),
                 ocr: {
                     data: parseResult.data,
                     warnings: parseResult.warnings,
@@ -408,19 +463,16 @@ router.post('/manual', async (req, res, next) => {
 
         // Blockchain nếu approved
         let blockchainResult = null;
-        if (status === 'APPROVED' && isBlockchainReady()) {
+        if (status === 'APPROVED' && isBlockchainReady() && targetUser.walletAddress) {
             try {
-                const bcAmount = Math.floor(parseFloat(amount));
-                blockchainResult = await submitExpenseOnChain(bcAmount, invoiceHash, targetUser.walletAddress);
-                if (blockchainResult.expenseId !== null) {
-                    const validateResult = await validateExpenseOnChain(blockchainResult.expenseId, true);
-                    blockchainResult.validateTxHash = validateResult.txHash;
-                }
+                blockchainResult = await executeExpenseOnChain(parseFloat(amount), invoiceHash, targetUser.walletAddress);
                 await prisma.$transaction([
                     prisma.blockchainTx.create({
                         data: {
                             expenseId: expense.id,
-                            txHash: blockchainResult.validateTxHash || blockchainResult.txHash,
+                            txHash: blockchainResult.txHash,
+                            submitTxHash: blockchainResult.submitTxHash,
+                            blockNumber: blockchainResult.blockNumber,
                             blockchainId: blockchainResult.expenseId,
                             gasUsed: blockchainResult.gasUsed,
                             status: 'SUCCESS',
@@ -431,12 +483,13 @@ router.post('/manual', async (req, res, next) => {
                         data: { status: 'REIMBURSED' },
                     }),
                 ]);
+                expense.status = 'REIMBURSED';
             } catch (bcErr) {
                 console.error('[Manual] Blockchain error:', bcErr.message);
             }
         }
 
-        // Thông báo cho Admin khi có hóa đơn nhập tay cần duyệt
+        // Thông báo thật theo trạng thái thực tế
         if (expense.status === 'PENDING') {
             const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
             for (const admin of admins) {
@@ -448,12 +501,20 @@ router.post('/manual', async (req, res, next) => {
                     expenseId: expense.id,
                 }).catch(() => {});
             }
+        } else if (expense.status === 'REIMBURSED') {
+            createNotification({
+                userId: expenseUserId,
+                type: 'expense_reimbursed',
+                title: 'Tự động hoàn ứng thành công',
+                message: `Hóa đơn ${parseFloat(amount).toLocaleString('vi-VN')}đ hợp lệ đã được giải ngân ${Math.floor(parseFloat(amount)).toLocaleString('vi-VN')} vVND về ví của bạn.`,
+                expenseId: expense.id,
+            }).catch(() => {});
         }
 
         res.status(201).json({
             success: true,
             data: {
-                expense,
+                expense: attachRiskAssessment(expense),
                 policy: policyResult,
                 blockchain: blockchainResult,
             },
@@ -475,12 +536,23 @@ router.get('/', async (req, res, next) => {
                 image: { select: { id: true, mimeType: true } },
                 policyCheck: { select: { status: true, checks: true, details: true, message: true } },
                 fraudAnalysis: { select: { fraudScore: true } },
-                blockchainTx: { select: { txHash: true, status: true } },
+                blockchainTx: {
+                    select: {
+                        txHash: true,
+                        submitTxHash: true,
+                        blockNumber: true,
+                        batchNumber: true,
+                        blockchainId: true,
+                        gasUsed: true,
+                        status: true,
+                        createdAt: true,
+                    },
+                },
             },
             orderBy: { createdAt: 'desc' },
         });
 
-        res.json({ success: true, data: expenses });
+        res.json({ success: true, data: expenses.map(attachRiskAssessment) });
     } catch (error) {
         next(error);
     }
@@ -511,11 +583,83 @@ router.get('/:id', async (req, res, next) => {
             return res.status(404).json({ success: false, error: 'Không tìm thấy expense' });
         }
 
-        if (expense.userId !== req.user.id && req.user.role !== 'ADMIN') {
+        if (!(await canAccessExpense(expense, req.user))) {
             return res.status(403).json({ success: false, error: 'Không có quyền xem' });
         }
 
-        res.json({ success: true, data: expense });
+        res.json({ success: true, data: attachRiskAssessment(expense) });
+    } catch (error) {
+        next(error);
+    }
+});
+
+/**
+ * GET /api/expenses/:id/blockchain-verify — Đối soát trực tiếp giao dịch, Block L2 & trạng thái Batch L1 trên Blockchain
+ */
+router.get('/:id/blockchain-verify', async (req, res, next) => {
+    try {
+        const expense = await prisma.expense.findUnique({
+            where: { id: req.params.id },
+            include: {
+                user: { select: { id: true, name: true, walletAddress: true } },
+                blockchainTx: true,
+            },
+        });
+
+        if (!expense) {
+            return res.status(404).json({ success: false, error: 'Không tìm thấy chi phí' });
+        }
+        if (!(await canAccessExpense(expense, req.user))) {
+            return res.status(403).json({ success: false, error: 'Không có quyền kiểm tra giao dịch này' });
+        }
+        if (!expense.blockchainTx || !expense.blockchainTx.txHash || expense.blockchainTx.txHash === 'FAILED') {
+            return res.json({
+                success: true,
+                data: {
+                    verified: false,
+                    reason: 'Chưa có giao dịch hợp lệ trên Blockchain cho khoản chi phí này.',
+                },
+            });
+        }
+
+        const proof = await getTransactionOnChainProof(expense.blockchainTx.txHash);
+        if (!proof) {
+            return res.json({
+                success: true,
+                data: {
+                    verified: false,
+                    txHash: expense.blockchainTx.txHash,
+                    reason: 'Không truy vấn được biên lai từ mạng Linea Sepolia lúc này.',
+                },
+            });
+        }
+
+        // Bổ sung blockNumber thật vào DB cho các giao dịch cũ chưa lưu blockNumber
+        if (proof.l2BlockNumber && expense.blockchainTx.blockNumber == null) {
+            await prisma.blockchainTx.update({
+                where: { id: expense.blockchainTx.id },
+                data: { blockNumber: proof.l2BlockNumber },
+            }).catch(() => {});
+        }
+
+        const walletAddr = expense.user?.walletAddress || null;
+        res.json({
+            success: true,
+            data: {
+                verified: proof.status === 'CONFIRMED',
+                ...proof,
+                submitTxHash: expense.blockchainTx.submitTxHash || null,
+                submitTxUrl: expense.blockchainTx.submitTxHash
+                    ? `https://sepolia.lineascan.build/tx/${expense.blockchainTx.submitTxHash}`
+                    : null,
+                blockchainId: expense.blockchainTx.blockchainId ?? null,
+                recipientWallet: walletAddr,
+                recipientTokenUrl: walletAddr ? `https://sepolia.lineascan.build/address/${walletAddr}#tokentxns` : null,
+                expenseManagerContract: process.env.EXPENSE_MANAGER_ADDRESS || proof.to || null,
+                tokenContract: process.env.VVND_CONTRACT_ADDRESS || null,
+                amountVND: Math.floor(expense.amount || 0),
+            },
+        });
     } catch (error) {
         next(error);
     }
@@ -535,7 +679,7 @@ router.get('/:id/image', async (req, res, next) => {
             return res.status(404).json({ success: false, error: 'Không tìm thấy ảnh' });
         }
 
-        if (expense.userId !== req.user.id && req.user.role !== 'ADMIN') {
+        if (!(await canAccessExpense(expense, req.user))) {
             return res.status(403).json({ success: false, error: 'Không có quyền xem' });
         }
 
@@ -568,6 +712,8 @@ router.patch('/:id/approve', requireAdmin, async (req, res, next) => {
 
         const wasApproved = expense.status === 'APPROVED'; // true nếu retry
         let txHash = null;
+        let submitTxHash = null;
+        let blockNumber = null;
         let blockchainId = null;
         let gasUsed = null;
         let newStatus = 'APPROVED';
@@ -582,26 +728,14 @@ router.patch('/:id/approve', requireAdmin, async (req, res, next) => {
                 }
 
                 console.log(`🔗 Blockchain: submitting expense ${expense.id} (${expense.amount}đ) cho ${employeeWallet}...`);
-                const submitResult = await submitExpenseOnChain(
-                    Math.floor(expense.amount),
-                    expense.invoiceHash,
-                    employeeWallet
-                );
-                console.log(`🔗 Blockchain: submitted, expenseId=${submitResult.expenseId}`);
-
-                if (submitResult.expenseId !== null) {
-                    console.log(`🔗 Blockchain: validating (auto-reimburse)...`);
-                    const validateResult = await validateExpenseOnChain(submitResult.expenseId, true);
-                    txHash = validateResult.txHash || submitResult.txHash;
-                    gasUsed = validateResult.gasUsed || submitResult.gasUsed;
-                } else {
-                    txHash = submitResult.txHash;
-                    gasUsed = submitResult.gasUsed;
-                }
-
-                blockchainId = submitResult.expenseId;
+                const bcRes = await executeExpenseOnChain(expense.amount, expense.invoiceHash, employeeWallet);
+                txHash = bcRes.txHash;
+                submitTxHash = bcRes.submitTxHash;
+                blockNumber = bcRes.blockNumber;
+                gasUsed = bcRes.gasUsed;
+                blockchainId = bcRes.expenseId;
                 newStatus = 'REIMBURSED';
-                console.log(`✅ Blockchain: REIMBURSED | TX: ${txHash}`);
+                console.log(`✅ Blockchain: REIMBURSED | TX: ${txHash} | Block: ${blockNumber}`);
             } catch (bcError) {
                 console.error('⚠️ Blockchain error:', bcError.message);
                 blockchainError = bcError.message;
@@ -625,6 +759,8 @@ router.patch('/:id/approve', requireAdmin, async (req, res, next) => {
                     data: {
                         expenseId: expense.id,
                         txHash,
+                        submitTxHash,
+                        blockNumber,
                         blockchainId,
                         gasUsed,
                         status: 'SUCCESS',
@@ -668,6 +804,8 @@ router.patch('/:id/approve', requireAdmin, async (req, res, next) => {
             data: updated,
             blockchain: {
                 txHash,
+                submitTxHash,
+                blockNumber,
                 blockchainId,
                 error: blockchainError,
             },

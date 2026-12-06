@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { adminAPI, expenseAPI } from '../../api/client.js';
-import { ClipboardCheck, Check, X, ChevronLeft, ChevronRight, Eye, RotateCcw, Search, Filter } from 'lucide-react';
+import { ClipboardCheck, Check, X, ChevronLeft, ChevronRight, Eye, RotateCcw, Search, Filter, Loader2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.jsx';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 
@@ -219,13 +219,20 @@ export default function AdminExpenses() {
                                                 <td style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{exp.user?.department?.name || '—'}</td>
                                                 <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{exp.amount.toLocaleString('vi-VN')}đ</td>
                                                 <td style={{ whiteSpace: 'nowrap' }}>
-                                                    {fraudScore >= 50 ? (
-                                                        <span className="badge badge-danger">Rủi ro: {fraudScore}</span>
-                                                    ) : fraudScore >= 20 ? (
-                                                        <span className="badge badge-warning">Lưu ý: {fraudScore}</span>
-                                                    ) : (
-                                                        <span className="badge badge-success">An toàn</span>
-                                                    )}
+                                                    {(() => {
+                                                        const risk = exp.riskAssessment || {
+                                                            score: fraudScore,
+                                                            level: fraudScore >= 40 ? 'HIGH' : fraudScore >= 1 ? 'ATTENTION' : 'NORMAL',
+                                                            statusLabel: fraudScore >= 40 ? 'Cảnh báo bất thường' : fraudScore >= 1 ? 'Cần đối chiếu' : 'Bình thường',
+                                                        };
+                                                        if (risk.level === 'HIGH') {
+                                                            return <span className="badge badge-danger">Bất thường ({risk.score}/100)</span>;
+                                                        }
+                                                        if (risk.level === 'ATTENTION') {
+                                                            return <span className="badge badge-warning">Cần đối chiếu ({risk.score}/100)</span>;
+                                                        }
+                                                        return <span className="badge badge-success">Bình thường (0/100)</span>;
+                                                    })()}
                                                 </td>
                                                 <td style={{ whiteSpace: 'nowrap' }}>
                                                     <span className={`badge ${status.className}`}>{status.label}</span>
@@ -252,9 +259,9 @@ export default function AdminExpenses() {
                                                                     style={{ padding: '6px 10px' }}
                                                                     onClick={() => handleApprove(exp.id)}
                                                                     disabled={actionLoading === exp.id}
-                                                                    title="Duyệt"
+                                                                    title="Duyệt & Giải ngân Blockchain"
                                                                 >
-                                                                    <Check size={14} />
+                                                                    {actionLoading === exp.id ? <Loader2 size={14} className="spinner-icon" /> : <Check size={14} />}
                                                                 </button>
                                                                 <button
                                                                     className="btn btn-sm btn-danger"
@@ -275,8 +282,8 @@ export default function AdminExpenses() {
                                                                 title="Thử hoàn ứng lại (blockchain)"
                                                                 style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
                                                             >
-                                                                <RotateCcw size={14} />
-                                                                <span style={{ fontSize: 12 }}>Thử lại</span>
+                                                                {actionLoading === exp.id ? <Loader2 size={14} className="spinner-icon" /> : <RotateCcw size={14} />}
+                                                                <span style={{ fontSize: 12 }}>{actionLoading === exp.id ? 'Đang gửi...' : 'Thử lại'}</span>
                                                             </button>
                                                         )}
                                                     </div>

@@ -196,7 +196,7 @@ export default function AdminDashboard() {
                         {stats.overview.fraudSuspectCount || 0}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                        Điểm rủi ro ≥ 50
+                        Điểm rủi ro ≥ 40
                     </div>
                 </div>
             </div>
@@ -295,19 +295,19 @@ export default function AdminDashboard() {
                     {/* Risk Tiers (3 mini cards) */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
                         <div style={{ padding: '10px 8px', borderRadius: 8, background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)', textAlign: 'center' }}>
-                            <div style={{ fontSize: 11, color: '#10b981', fontWeight: 600, marginBottom: 2 }}>An toàn</div>
+                            <div style={{ fontSize: 11, color: '#10b981', fontWeight: 600, marginBottom: 2 }}>Bình thường</div>
                             <div style={{ fontSize: 16, fontWeight: 700, color: '#10b981' }}>{radar.lowRiskCount}</div>
-                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>&lt; 20 điểm</div>
+                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>0/100</div>
                         </div>
                         <div style={{ padding: '10px 8px', borderRadius: 8, background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)', textAlign: 'center' }}>
-                            <div style={{ fontSize: 11, color: '#f59e0b', fontWeight: 600, marginBottom: 2 }}>Cần lưu ý</div>
+                            <div style={{ fontSize: 11, color: '#f59e0b', fontWeight: 600, marginBottom: 2 }}>Cần đối chiếu</div>
                             <div style={{ fontSize: 16, fontWeight: 700, color: '#f59e0b' }}>{radar.mediumRiskCount}</div>
-                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>20-49 điểm</div>
+                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>1-39/100</div>
                         </div>
                         <div style={{ padding: '10px 8px', borderRadius: 8, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', textAlign: 'center' }}>
-                            <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600, marginBottom: 2 }}>Rủi ro cao</div>
+                            <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600, marginBottom: 2 }}>Bất thường</div>
                             <div style={{ fontSize: 16, fontWeight: 700, color: '#ef4444' }}>{radar.highRiskCount}</div>
-                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>≥ 50 điểm</div>
+                            <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>≥ 40/100</div>
                         </div>
                     </div>
 
@@ -421,17 +421,17 @@ export default function AdminDashboard() {
 
                                     {/* Center: Risk Status */}
                                     <div style={{ display: 'flex', justifyContent: 'center' }}>
-                                        {item.fraudScore >= 50 ? (
+                                        {(item.riskAssessment?.level === 'HIGH' || item.fraudScore >= 40) ? (
                                             <span className="badge badge-danger" style={{ fontSize: 11 }}>
-                                                Rủi ro AI: {item.fraudScore}
+                                                Bất thường ({item.fraudScore}/100)
                                             </span>
-                                        ) : item.fraudScore >= 20 ? (
+                                        ) : (item.riskAssessment?.level === 'ATTENTION' || item.fraudScore >= 1) ? (
                                             <span className="badge badge-warning" style={{ fontSize: 11 }}>
-                                                Lưu ý: {item.fraudScore}
+                                                Cần đối chiếu ({item.fraudScore}/100)
                                             </span>
                                         ) : (
                                             <span className="badge badge-success" style={{ fontSize: 11 }}>
-                                                An toàn
+                                                Bình thường (0/100)
                                             </span>
                                         )}
                                     </div>

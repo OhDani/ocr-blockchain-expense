@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
-import { getTxUrl } from '../../utils/explorer.js';
+import { getTxUrl, getBlockUrl, getBatchesUrl, getTokenTransfersUrl } from '../../utils/explorer.js';
 import { getCategoryLabel } from '../../utils/categoryHelper.js';
 
 export default function AdminBlockchain() {
@@ -68,8 +68,16 @@ export default function AdminBlockchain() {
                             <Link2 size={24} color="#7c6cf0" /> Sổ cái giao dịch Blockchain
                         </h1>
                     </div>
-                    <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: '4px 0 0 44px' }}>
-                        Lịch sử ghi nhận và giải ngân on-chain trên Linea Sepolia L2 · {txs.length} giao dịch
+                    <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: '4px 0 0 44px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span>Lịch sử ghi nhận và giải ngân on-chain trên Linea Sepolia L2 · {txs.length} giao dịch</span>
+                        <a
+                            href={getBatchesUrl()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: '#2b9e9e', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                        >
+                            <ExternalLink size={12} /> Xem Batches L2 trên Lineascan
+                        </a>
                     </p>
                 </div>
             </div>
@@ -145,14 +153,13 @@ export default function AdminBlockchain() {
                             <table className="data-table" style={{ minWidth: 920 }}>
                                 <thead>
                                     <tr>
-                                        <th style={{ minWidth: 120 }}>Trạng thái</th>
-                                        <th style={{ minWidth: 185 }}>TX Hash</th>
-                                        <th style={{ minWidth: 95 }}>On-chain ID</th>
-                                        <th style={{ minWidth: 170 }}>Nhân viên</th>
-                                        <th style={{ minWidth: 115 }}>Số tiền</th>
-                                        <th style={{ minWidth: 120 }}>Loại chi phí</th>
-                                        <th style={{ minWidth: 150 }}>Thời gian</th>
-                                        <th style={{ width: 64 }}></th>
+                                        <th style={{ width: 120 }}>Trạng thái</th>
+                                        <th style={{ minWidth: 215 }}>Giao dịch · Block L2</th>
+                                        <th style={{ minWidth: 190 }}>Nhân viên</th>
+                                        <th style={{ width: 125 }}>Số tiền</th>
+                                        <th style={{ width: 130 }}>Loại chi phí</th>
+                                        <th style={{ width: 155 }}>Thời gian</th>
+                                        <th style={{ width: 56 }}></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -177,47 +184,76 @@ export default function AdminBlockchain() {
                                                 </td>
                                                 <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                                                     {isValidHash ? (
-                                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                                            <a
-                                                                href={getTxUrl(tx.txHash)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                style={{
-                                                                    display: 'inline-flex',
-                                                                    alignItems: 'center',
-                                                                    gap: 4,
-                                                                    fontFamily: 'monospace',
-                                                                    fontSize: 12,
-                                                                    background: 'rgba(43,158,158,0.08)',
-                                                                    color: '#2b9e9e',
-                                                                    padding: '3px 8px',
-                                                                    borderRadius: 6,
-                                                                    fontWeight: 500,
-                                                                }}
-                                                                title="Mở trên Lineascan Sepolia"
-                                                            >
-                                                                {tx.txHash.slice(0, 8)}...{tx.txHash.slice(-6)}
-                                                                <ExternalLink size={11} />
-                                                            </a>
-                                                            <button
-                                                                className="btn btn-sm btn-secondary"
-                                                                style={{ padding: '4px 6px' }}
-                                                                onClick={(e) => handleCopy(e, tx.txHash)}
-                                                                title="Sao chép TX Hash"
-                                                            >
-                                                                {copiedHash === tx.txHash ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                                                            </button>
+                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                                                <a
+                                                                    href={getTxUrl(tx.txHash)}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: 4,
+                                                                        fontFamily: 'monospace',
+                                                                        fontSize: 12,
+                                                                        background: 'rgba(43,158,158,0.08)',
+                                                                        color: '#2b9e9e',
+                                                                        padding: '3px 8px',
+                                                                        borderRadius: 6,
+                                                                        fontWeight: 500,
+                                                                        textDecoration: 'none',
+                                                                    }}
+                                                                    title="Mở giao dịch trên Lineascan Sepolia"
+                                                                >
+                                                                    {tx.txHash.slice(0, 8)}...{tx.txHash.slice(-6)}
+                                                                    <ExternalLink size={11} />
+                                                                </a>
+                                                                <button
+                                                                    className="btn btn-sm btn-secondary"
+                                                                    style={{ padding: '4px 6px' }}
+                                                                    onClick={(e) => handleCopy(e, tx.txHash)}
+                                                                    title="Sao chép TX Hash"
+                                                                >
+                                                                    {copiedHash === tx.txHash ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                                                                </button>
+                                                            </div>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, fontFamily: 'monospace', color: 'var(--color-text-muted)' }}>
+                                                                {tx.blockNumber != null && (
+                                                                    <a
+                                                                        href={getBlockUrl(tx.blockNumber)}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                                                                        title="Xem Block L2 trên Lineascan"
+                                                                    >
+                                                                        Block #{tx.blockNumber} <ExternalLink size={10} />
+                                                                    </a>
+                                                                )}
+                                                                {tx.blockchainId != null && (
+                                                                    <span>· Phiếu #{tx.blockchainId}</span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     ) : (
                                                         <span style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>—</span>
                                                     )}
                                                 </td>
-                                                <td style={{ fontFamily: 'monospace', fontSize: 13 }}>
-                                                    {tx.blockchainId != null ? `#${tx.blockchainId}` : '—'}
-                                                </td>
-                                                <td>
+                                                <td onClick={(e) => e.stopPropagation()}>
                                                     <div style={{ fontWeight: 500, fontSize: 13 }}>{tx.expense?.user?.name || '—'}</div>
-                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{tx.expense?.user?.email || ''}</div>
+                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                        <span>{tx.expense?.user?.email || ''}</span>
+                                                        {tx.expense?.user?.walletAddress && (
+                                                            <a
+                                                                href={getTokenTransfersUrl(tx.expense.user.walletAddress)}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                style={{ color: '#2b9e9e', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                                                                title="Kiểm tra lịch sử token vVND của nhân viên trên Lineascan"
+                                                            >
+                                                                · Ví vVND <ExternalLink size={10} />
+                                                            </a>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                                                     {tx.expense?.amount != null ? `${Number(tx.expense.amount).toLocaleString('vi-VN')}đ` : '—'}

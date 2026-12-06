@@ -6,6 +6,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { normalizeCategory } from '../../utils/categoryHelper.js';
+import { normalizeFraudFlags } from '../../utils/riskHelper.js';
 
 const prisma = new PrismaClient();
 
@@ -313,7 +314,7 @@ export async function analyzeFraud({ ocrData, trip, invoiceHash }) {
 
     return {
         fraudScore: score,
-        fraudFlags: flags,
+        fraudFlags: normalizeFraudFlags(flags),
         duplicateInfo,
     };
 }

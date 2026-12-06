@@ -151,6 +151,8 @@ export const expenseAPI = {
         return `${API_BASE}/expenses/${id}/image?token=${token}`;
     },
 
+    verifyBlockchain: (id) => request(`/expenses/${id}/blockchain-verify`),
+
     manual: (data) =>
         request('/expenses/manual', {
             method: 'POST',
@@ -218,6 +220,35 @@ export const adminAPI = {
             query = new URLSearchParams(p).toString();
         }
         return request(`/admin/reports/department${query ? `?${query}` : ''}`);
+    },
+    downloadReport: async (format = 'xlsx', deptIdOrParams, period) => {
+        const p = new URLSearchParams({ format });
+        if (typeof deptIdOrParams === 'object' && deptIdOrParams !== null) {
+            Object.entries(deptIdOrParams).forEach(([k, v]) => { if (v) p.set(k, v); });
+        } else {
+            if (deptIdOrParams) p.set('departmentId', deptIdOrParams);
+            if (period && period !== 'all') p.set('period', period);
+        }
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE}/admin/reports/export?${p.toString()}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson.error || 'Xuất báo cáo thất bại');
+        }
+        const blob = await res.blob();
+        const disp = res.headers.get('Content-Disposition') || '';
+        const match = disp.match(/filename="?([^"]+)"?/i);
+        const filename = match?.[1] || `bao-cao-${new Date().toISOString().slice(0, 10)}.${format}`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
     },
     blockchain: () => request('/admin/blockchain'),
 };

@@ -4,19 +4,23 @@
 
 import { useState, useEffect } from 'react';
 import { notificationAPI } from '../../api/client.js';
-import { Bell, Check, CheckCheck, Clock, DollarSign, FileText, AlertCircle } from 'lucide-react';
+import { Bell, Check, CheckCheck, Clock, DollarSign, FileText, AlertCircle, AlertTriangle } from 'lucide-react';
+import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 
 const TYPE_MAP = {
     expense_approved: { icon: <Check size={16} />, color: '#60a5fa', bg: 'rgba(96,165,250,0.1)' },
     expense_rejected: { icon: <AlertCircle size={16} />, color: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
     expense_reimbursed: { icon: <DollarSign size={16} />, color: '#34d399', bg: 'rgba(52,211,153,0.1)' },
     expense_submitted: { icon: <FileText size={16} />, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
+    expense_pending: { icon: <Clock size={16} />, color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
+    appeal_received: { icon: <AlertTriangle size={16} />, color: '#f97316', bg: 'rgba(249,115,22,0.1)' },
 };
 
 export default function NotificationsPage() {
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [selectedExpenseId, setSelectedExpenseId] = useState(null);
 
     const fetchNotifications = async () => {
         try {
@@ -95,7 +99,10 @@ export default function NotificationsPage() {
                                     const typeInfo = TYPE_MAP[n.type] || { icon: <Bell size={16} />, color: '#64748b', bg: 'rgba(100,116,139,0.1)' };
                                     return (
                                         <div key={n.id}
-                                            onClick={() => !n.isRead && handleRead(n.id)}
+                                            onClick={() => {
+                                                if (!n.isRead) handleRead(n.id);
+                                                if (n.expenseId) setSelectedExpenseId(n.expenseId);
+                                            }}
                                             style={{
                                                 padding: '14px 18px',
                                                 border: `1px solid ${n.isRead ? 'var(--color-border)' : typeInfo.color + '40'}`,
@@ -103,7 +110,7 @@ export default function NotificationsPage() {
                                                 display: 'flex',
                                                 gap: 14,
                                                 alignItems: 'flex-start',
-                                                cursor: n.isRead ? 'default' : 'pointer',
+                                                cursor: (!n.isRead || n.expenseId) ? 'pointer' : 'default',
                                                 background: n.isRead ? 'transparent' : typeInfo.bg,
                                                 transition: 'all 0.2s',
                                             }}>
@@ -135,6 +142,13 @@ export default function NotificationsPage() {
                         </div>
                     ))}
                 </div>
+            )}
+
+            {selectedExpenseId && (
+                <ExpenseDetailModal
+                    expenseId={selectedExpenseId}
+                    onClose={() => setSelectedExpenseId(null)}
+                />
             )}
         </div>
     );

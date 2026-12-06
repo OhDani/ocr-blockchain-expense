@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
 import { adminAPI } from '../../api/client.js';
 import { getCategoryColor } from '../../utils/categoryHelper.js';
 import {
@@ -19,7 +20,6 @@ import {
 } from 'recharts';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 
 const PIE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#64748b'];
 
@@ -235,92 +235,6 @@ async function generatePDFDoc(deptData, periodLabel, userName, companyInfo) {
     return doc;
 }
 
-// ── Export Excel theo chuẩn form bảng tính Excel ──
-function exportExcel(deptData, periodLabel, userName, companyInfo) {
-    if (!deptData) return;
-    const wb = XLSX.utils.book_new();
-    const s = deptData.summary || {};
-
-    // 1. Sheet "Tổng quan ngân sách"
-    const s1Data = [
-        { 'Chỉ tiêu đối soát': 'Đơn vị phát hành', 'Giá trị': companyInfo?.companyName || 'Công ty Cổ phần Công nghệ VKU Global', 'Ghi chú': companyInfo?.taxCode ? `MST: ${companyInfo.taxCode}` : '' },
-        { 'Chỉ tiêu đối soát': 'Phòng ban', 'Giá trị': deptData.departmentName || 'Toàn hệ thống công ty', 'Ghi chú': '' },
-        { 'Chỉ tiêu đối soát': 'Kỳ báo cáo', 'Giá trị': periodLabel || 'Tất cả thời gian', 'Ghi chú': '' },
-        { 'Chỉ tiêu đối soát': 'Tổng nhân sự', 'Giá trị': s.totalUsers || 0, 'Ghi chú': 'Người' },
-        { 'Chỉ tiêu đối soát': 'Tổng số hóa đơn đối soát', 'Giá trị': s.totalExpenses || 0, 'Ghi chú': 'Hóa đơn' },
-        { 'Chỉ tiêu đối soát': 'Hạn mức định mức (VNĐ)', 'Giá trị': s.budgetLimit || 'Không giới hạn', 'Ghi chú': 'Định mức theo chính sách' },
-        { 'Chỉ tiêu đối soát': 'Tổng chi thực tế (VNĐ)', 'Giá trị': s.totalAmount || 0, 'Ghi chú': 'Thực chi đã tổng hợp' },
-        { 'Chỉ tiêu đối soát': 'Hóa đơn đã duyệt', 'Giá trị': s.approved || 0, 'Ghi chú': 'Hóa đơn hợp lệ' },
-        { 'Chỉ tiêu đối soát': 'Hóa đơn đã hoàn ứng On-chain', 'Giá trị': s.reimbursed || 0, 'Ghi chú': 'Đã chuyển token vVND' },
-        { 'Chỉ tiêu đối soát': 'Hóa đơn đang chờ duyệt', 'Giá trị': s.pending || 0, 'Ghi chú': 'Cần kiểm tra đối soát' },
-        { 'Chỉ tiêu đối soát': 'Hóa đơn bị từ chối', 'Giá trị': s.rejected || 0, 'Ghi chú': 'Không đạt yêu cầu' },
-        { 'Chỉ tiêu đối soát': 'Ngày xuất báo cáo', 'Giá trị': new Date().toLocaleDateString('vi-VN'), 'Ghi chú': '' },
-        { 'Chỉ tiêu đối soát': 'Người lập báo cáo', 'Giá trị': userName || '—', 'Ghi chú': '' },
-    ];
-    const ws1 = XLSX.utils.json_to_sheet(s1Data);
-    ws1['!cols'] = [{ wch: 30 }, { wch: 35 }, { wch: 25 }];
-    XLSX.utils.book_append_sheet(wb, ws1, 'Tổng quan ngân sách');
-
-    // 2. Sheet "Theo danh mục chi tiêu"
-    if (deptData.byCategory?.length) {
-        const s2Data = deptData.byCategory.map((c, i) => {
-            const pct = s.totalAmount > 0 ? `${Math.round((c.total / s.totalAmount) * 100)}%` : '0%';
-            return {
-                'STT': i + 1,
-                'Danh mục chi tiêu': c.name,
-                'Số lượng hóa đơn': c.count,
-                'Tổng chi (VNĐ)': c.total,
-                'Tỷ trọng': pct,
-            };
-        });
-        s2Data.push({
-            'STT': '',
-            'Danh mục chi tiêu': 'Tổng cộng',
-            'Số lượng hóa đơn': s.totalExpenses || 0,
-            'Tổng chi (VNĐ)': s.totalAmount || 0,
-            'Tỷ trọng': '100%',
-        });
-        const ws2 = XLSX.utils.json_to_sheet(s2Data);
-        ws2['!cols'] = [{ wch: 8 }, { wch: 26 }, { wch: 18 }, { wch: 20 }, { wch: 12 }];
-        XLSX.utils.book_append_sheet(wb, ws2, 'Theo danh mục');
-    }
-
-    // 3. Sheet "Chi tiết nhân viên"
-    if (deptData.employees?.length) {
-        const s3Data = deptData.employees.map((e, i) => {
-            const role = e.role === 'ADMIN' ? 'Admin' : e.role === 'MANAGER' ? 'Trưởng phòng' : 'Nhân viên';
-            return {
-                'STT': i + 1,
-                'Họ và tên': e.name,
-                'Email': e.email,
-                'Chức vụ': role,
-                'Phòng ban': e.department || deptData.departmentName || '—',
-                'Số hóa đơn': e.totalExpenses,
-                'Tổng chi tiêu (VNĐ)': e.totalAmount,
-            };
-        });
-        const ws3 = XLSX.utils.json_to_sheet(s3Data);
-        ws3['!cols'] = [{ wch: 8 }, { wch: 26 }, { wch: 30 }, { wch: 16 }, { wch: 22 }, { wch: 14 }, { wch: 22 }];
-        XLSX.utils.book_append_sheet(wb, ws3, 'Chi tiết nhân viên');
-    }
-
-    // 4. Sheet "Theo tháng"
-    if (deptData.byMonth?.length) {
-        const s4Data = deptData.byMonth.map((m, i) => ({
-            'STT': i + 1,
-            'Tháng': m.month,
-            'Số hóa đơn': m.count,
-            'Tổng chi (VNĐ)': m.total,
-        }));
-        const ws4 = XLSX.utils.json_to_sheet(s4Data);
-        ws4['!cols'] = [{ wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 22 }];
-        XLSX.utils.book_append_sheet(wb, ws4, 'Theo tháng');
-    }
-
-    const safeDept = (deptData.departmentName || 'tat-ca').toLowerCase().replace(/\s+/g, '-');
-    XLSX.writeFile(wb, `bao-cao-${safeDept}-${new Date().toISOString().slice(0, 10)}.xlsx`);
-}
-
 // ── Budget Progress Indicator ──
 function BudgetWidget({ totalAmount, budgetLimit }) {
     if (!budgetLimit || budgetLimit <= 0) return null;
@@ -421,6 +335,8 @@ export default function ReportsPage() {
     const [companyInfo, setCompanyInfo] = useState(null);
     const [showPrintModal, setShowPrintModal] = useState(false);
     const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+    const [exportingFormat, setExportingFormat] = useState(null); // 'xlsx' | 'csv' | null
+    const toast = useToast();
 
     // Bộ lọc & tìm kiếm cho bảng nhân viên
     const [empSearch, setEmpSearch] = useState('');
@@ -539,8 +455,16 @@ export default function ReportsPage() {
         }
     };
 
-    const handleExportExcel = () => {
-        exportExcel(deptData, currentPeriodLabel, user?.name, companyInfo);
+    const handleExportFile = async (format) => {
+        setExportingFormat(format);
+        try {
+            await adminAPI.downloadReport(format, selectedDept || undefined, period);
+            toast(`Đã xuất file ${format.toUpperCase()} thành công!`, 'success');
+        } catch (err) {
+            toast(err.message || `Không thể xuất file ${format.toUpperCase()}`, 'error');
+        } finally {
+            setExportingFormat(null);
+        }
     };
 
     const handlePeriodChange = (newPeriod) => {
@@ -918,10 +842,19 @@ export default function ReportsPage() {
                                 </button>
                                 <button
                                     className="btn btn-secondary btn-sm"
-                                    onClick={handleExportExcel}
+                                    onClick={() => handleExportFile('xlsx')}
+                                    disabled={Boolean(exportingFormat)}
                                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                 >
-                                    <FileSpreadsheet size={14} /> Xuất Excel
+                                    <FileSpreadsheet size={14} /> {exportingFormat === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+                                </button>
+                                <button
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => handleExportFile('csv')}
+                                    disabled={Boolean(exportingFormat)}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                >
+                                    <Download size={14} /> {exportingFormat === 'csv' ? 'Đang xuất...' : 'Xuất CSV'}
                                 </button>
                                 <button
                                     onClick={() => setShowPrintModal(false)}

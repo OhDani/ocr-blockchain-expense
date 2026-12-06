@@ -26,14 +26,14 @@ YÊU CẦU:
    - "fuel": Nhiên liệu, xăng dầu
    - "office": Văn phòng phẩm, thiết bị làm việc
    - "other": Chi phí khác không thuộc các nhóm trên.
-11. Đóng vai trò chuyên gia kiểm toán và chống gian lận (Fraud Detection), thêm một trường "fraud_analysis" là một Object chứa:
-   - "score": (Number 0-100) Thể hiện xác suất hóa đơn này là giả mạo, bị chỉnh sửa hoặc tạo bằng AI. Càng cao càng đáng ngờ.
-   - "flags": (Array of Strings) BẮT BUỘC: Tất cả các lý do nghi ngờ trong mảng này PHẢI VIẾT HOÀN TOÀN BẰNG TIẾNG VIỆT 100% (TUYỆT ĐỐI KHÔNG DÙNG TIẾNG ANH). Phải xem xét các dấu hiệu: 
-      + Dấu hiệu chỉnh sửa bằng Photoshop (pixel lệch, màu không đều, font chữ không đồng nhất).
-      + Hóa đơn tạo HOÀN TOÀN bằng AI (Synthetic Image/DALL-E) (bố cục quá hoàn hảo, ký tự méo mó vô nghĩa, không có nếp gấp hay bóng đổ tự nhiên của giấy).
-      + Thông tin phi logic (Ví dụ: tổng các món cộng lại không khớp với tổng tiền, đơn vị tính bất hợp lý như thuốc lá ghi 'ly', VAT tính sai).
-      + Mặt hàng không thuộc diện thanh toán công tác phí doanh nghiệp: thuốc lá, xì gà, đồ uống có cồn nồng độ cao, dịch vụ giải trí cá nhân (karaoke, massage, bar).
-12. Nếu có dấu hiệu gian lận hoặc bất thường, hãy điền đầy đủ lý do BẰNG TIẾNG VIỆT vào "flags" và cho "score" phù hợp (từ 20 đến 100 tùy mức độ). Nếu hóa đơn hoàn toàn bình thường và hợp lệ, "score" = 0 và "flags" = [].
+11. Đóng vai trò chuyên gia kiểm toán và chống gian lận, thêm trường "fraud_analysis" là một Object chứa:
+   - "score": (Number 0-100) Mức độ nghi ngờ hóa đơn giả mạo, bị chỉnh sửa hoặc tạo bằng AI. Càng cao càng đáng ngờ.
+   - "flags": (Array of Strings) BẮT BUỘC VIẾT 100% BẰNG TIẾNG VIỆT TỰ NHIÊN (TUYỆT ĐỐI KHÔNG DÙNG TIẾNG ANH trong từng phần tử của flags). Ví dụ đúng: ["Tổng tiền các món không khớp với tổng thanh toán", "Ảnh có dấu hiệu chỉnh sửa số tiền"]. Phải xem xét các dấu hiệu:
+      + Chỉnh sửa ảnh bằng phần mềm đồ họa (lệch pixel, màu nền không đều, font chữ không đồng nhất).
+      + Ảnh hóa đơn tạo bằng AI trên máy tính (bố cục nhân tạo, ký tự biến dạng, thiếu nếp gấp hay bóng đổ tự nhiên của giấy).
+      + Thông tin phi logic (tổng các món không khớp tổng thanh toán, đơn vị tính vô lý như thuốc lá ghi 'ly', VAT hoặc giảm giá tính sai, giờ vào và giờ ra trùng nhau nhưng vẫn tính tiền giờ, số điện thoại người mua và người bán trùng nhau, địa chỉ ghi chung chung giữ chỗ).
+      + Mặt hàng không thuộc diện thanh toán công tác phí: thuốc lá, xì gà, đồ uống có cồn nồng độ cao, dịch vụ giải trí cá nhân (karaoke, massage, bar).
+12. Nếu có dấu hiệu bất thường, ghi đầy đủ lý do bằng tiếng Việt vào "flags" và chấm "score" từ 20 đến 100 tùy mức độ. Nếu hóa đơn hoàn toàn bình thường, đặt "score" = 0 và "flags" = [].
 
 VÍ DỤ TRƯỜNG CÓ THỂ CÓ (tùy loại hóa đơn):
 - store_name, store_address, store_phone, tax_id

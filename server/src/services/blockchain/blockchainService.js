@@ -198,6 +198,7 @@ export async function submitExpenseOnChain(amount, invoiceHash, employeeWallet) 
             txHash: receipt.hash,
             expenseId,
             gasUsed: receipt.gasUsed.toString(),
+            blockNumber: receipt.blockNumber != null ? Number(receipt.blockNumber) : null,
         };
     } catch (err) {
         throw new Error(translateBlockchainError(err));
@@ -208,7 +209,7 @@ export async function submitExpenseOnChain(amount, invoiceHash, employeeWallet) 
  * Validate expense trên smart contract (approve/reject).
  * @param {number} expenseId - On-chain expense ID
  * @param {boolean} approved - Duyệt hay từ chối
- * @returns {{ txHash: string, gasUsed: string }}
+ * @returns {{ txHash: string, gasUsed: string, blockNumber: number|null }}
  */
 export async function validateExpenseOnChain(expenseId, approved) {
     if (!expenseManagerContract) {
@@ -228,6 +229,7 @@ export async function validateExpenseOnChain(expenseId, approved) {
         return {
             txHash: receipt.hash,
             gasUsed: receipt.gasUsed.toString(),
+            blockNumber: receipt.blockNumber != null ? Number(receipt.blockNumber) : null,
         };
     } catch (err) {
         throw new Error(translateBlockchainError(err));
@@ -387,4 +389,91 @@ export async function checkEmployeeRegisteredOnChain(walletAddress, forceRefresh
  */
 export function isBlockchainReady() {
     return expenseManagerContract !== null;
+}
+
+const LINEA_SEPOLIA_EXPLORER = 'https://sepolia.lineascan.build';
+const LINEA_SEPOLIA_L1_ROLLUP = '0xB218f8A4Bc926cF1cA7b3423c154a0D627Bdb7E5';
+const ETH_SEPOLIA_RPCS = [
+    'https://ethereum-sepolia-rpc.publicnode.com',
+    'https://rpc.sepolia.org',
+];
+
+/**
+ * Đọc L2 block mới nhất đã được chốt (finalized) lên hợp đồng LineaRollup ở Ethereum Sepolia L1.
+ */
+export async function getLineaL1FinalizedBlock() {
+    for (const rpcUrl of ETH_SEPOLIA_RPCS) {
+        try {
+            const l1Prov = new ethers.JsonRpcProvider(rpcUrl);
+            const rollup = new ethers.Contract(
+                LINEA_SEPOLIA_L1_ROLLUP,
+                ['function currentL2BlockNumber() view returns (uint256)'],
+                l1Prov
+            );
+            const blockNum = await withTimeout(rollup.currentL2BlockNumber(), 4500);
+            return Number(blockNum);
+        } catch {}
+    }
+    return null;
+}
+
+/**
+ * Đọc trực tiếp thông tin giao dịch thật trên Linea Sepolia L2 + trạng thái Batch L1 trên Ethereum Sepolia.
+ */
+export async function getTransactionOnChainProof(txHash) {
+    if (!txHash || !txHash.startsWith('0x')) return null;
+
+    const primaryRpc = process.env.BLOCKCHAIN_RPC_URL || 'https://rpc.sepolia.linea.build';
+    const rpcCandidates = [primaryRpc, ...FALLBACK_READ_RPCS];
+
+    let receipt = null;
+    let txData = null;
+    let blockInfo = null;
+
+    for (const rpcUrl of rpcCandidates) {
+        try {
+            const p = (rpcUrl === primaryRpc && provider)
+                ? provider
+                : new ethers.JsonRpcProvider(rpcUrl);
+
+            const [r, t] = await withTimeout(Promise.all([
+                p.getTransactionReceipt(txHash),
+                p.getTransaction(txHash),
+            ]), 5000);
+
+            if (r) {
+                receipt = r;
+                txData = t;
+                blockInfo = await withTimeout(p.getBlock(r.blockNumber), 4000).catch(() => null);
+                break;
+            }
+        } catch {}
+    }
+
+    if (!receipt) return null;
+
+    const l2BlockNumber = Number(receipt.blockNumber);
+    const l1FinalizedBlock = await getLineaL1FinalizedBlock();
+    const isFinalizedOnL1 = l1FinalizedBlock !== null ? l2BlockNumber <= l1FinalizedBlock : null;
+
+    return {
+        txHash: receipt.hash,
+        status: receipt.status === 1 ? 'CONFIRMED' : 'REVERTED',
+        l2BlockNumber,
+        l2BlockHash: receipt.blockHash,
+        l2Timestamp: blockInfo?.timestamp ? new Date(Number(blockInfo.timestamp) * 1000).toISOString() : null,
+        from: receipt.from,
+        to: receipt.to,
+        gasUsed: receipt.gasUsed?.toString() || null,
+        nonce: txData?.nonce ?? null,
+        l1FinalizedBlock,
+        isFinalizedOnL1,
+        l1RollupContract: LINEA_SEPOLIA_L1_ROLLUP,
+        explorerLinks: {
+            txUrl: `${LINEA_SEPOLIA_EXPLORER}/tx/${receipt.hash}`,
+            blockUrl: `${LINEA_SEPOLIA_EXPLORER}/block/${l2BlockNumber}`,
+            batchesUrl: `${LINEA_SEPOLIA_EXPLORER}/batches`,
+            l1AnchorUrl: `https://sepolia.etherscan.io/address/${LINEA_SEPOLIA_L1_ROLLUP}`,
+        },
+    };
 }

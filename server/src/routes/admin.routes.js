@@ -9,6 +9,8 @@ import { getCompanyPoolBalance, isBlockchainReady, registerEmployeeOnChain, chec
 import { getAllowedDomains, addAllowedDomain, removeAllowedDomain } from '../services/domainService.js';
 import { getCompanyInfo, updateCompanyInfo } from '../services/companyService.js';
 import { normalizeCategory, getCategoryLabel } from '../utils/categoryHelper.js';
+import { classifyRisk, RISK_THRESHOLDS } from '../utils/riskHelper.js';
+import { buildDepartmentExcelBuffer, buildDepartmentCsvBuffer } from '../services/exportService.js';
 import { ethers } from 'ethers';
 
 const router = Router();
@@ -135,11 +137,11 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
         });
         const byCategory = Object.values(catMap).sort((a, b) => b.amount - a.amount);
 
-        // Tính toán chỉ số Giám sát Rủi ro AI (AI Fraud Radar)
+        // Tính toán chỉ số Giám sát Rủi ro AI (AI Fraud Radar) — đồng bộ chuẩn ngưỡng với riskHelper.js
         const totalAnalyzed = fraudAnalyses.length;
-        let highRiskCount = 0;   // >= 50
-        let mediumRiskCount = 0; // 20 - 49
-        let lowRiskCount = 0;    // < 20
+        let highRiskCount = 0;   // >= 40
+        let mediumRiskCount = 0; // 1 - 39
+        let lowRiskCount = 0;    // 0
         let nightExpenses = 0;
         let roundedAmounts = 0;
         let duplicateCount = 0;
@@ -148,8 +150,8 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
 
         fraudAnalyses.forEach(f => {
             const score = f.fraudScore || 0;
-            if (score >= 50) highRiskCount++;
-            else if (score >= 20) mediumRiskCount++;
+            if (score >= RISK_THRESHOLDS.HIGH) highRiskCount++;
+            else if (score >= RISK_THRESHOLDS.ATTENTION) mediumRiskCount++;
             else lowRiskCount++;
 
             if (Array.isArray(f.fraudFlags) && f.fraudFlags.length > 0) {
@@ -228,6 +230,7 @@ router.get('/dashboard', requireAdmin, async (req, res, next) => {
                 department: p.user?.department?.name || 'Chưa phân phòng',
                 createdAt: p.createdAt,
                 fraudScore: p.fraudAnalysis?.fraudScore || 0,
+                riskAssessment: classifyRisk(p.fraudAnalysis?.fraudScore || 0),
                 categoryName: getCategoryLabel(p.invoiceType),
             })),
             blockchain: {
@@ -283,7 +286,15 @@ router.get('/expenses', requireManager, async (req, res, next) => {
                     user: { select: { id: true, name: true, email: true, role: true, department: { select: { id: true, name: true } } } },
                     trip: { select: { id: true, destination: true } },
                     fraudAnalysis: { select: { fraudScore: true } },
-                    blockchainTx: { select: { txHash: true, status: true } },
+                    blockchainTx: {
+                        select: {
+                            txHash: true,
+                            submitTxHash: true,
+                            blockNumber: true,
+                            batchNumber: true,
+                            status: true,
+                        },
+                    },
                 },
                 orderBy: { createdAt: 'desc' },
                 skip,
@@ -294,7 +305,10 @@ router.get('/expenses', requireManager, async (req, res, next) => {
 
         res.json({
             success: true,
-            data: expenses,
+            data: expenses.map(e => ({
+                ...e,
+                riskAssessment: classifyRisk(e.fraudAnalysis?.fraudScore || 0),
+            })),
             pagination: {
                 page: parseInt(page),
                 limit: parseInt(limit),
@@ -933,6 +947,140 @@ router.get('/reports/personal', async (req, res, next) => {
     }
 });
 
+const PERIOD_LABELS = {
+    all: 'Tất cả thời gian',
+    this_month: 'Tháng này',
+    last_month: 'Tháng trước',
+    this_quarter: 'Quý này',
+};
+
+async function buildDepartmentReportContext(req) {
+    let departmentId = req.query.departmentId || null;
+    const period = req.query.period || 'all';
+    const customStartDate = req.query.startDate ? new Date(req.query.startDate) : null;
+    const customEndDate = req.query.endDate ? new Date(req.query.endDate) : null;
+
+    let dateFilter = {};
+    const now = new Date();
+    if (customStartDate && customEndDate) {
+        dateFilter = { gte: customStartDate, lte: customEndDate };
+    } else if (period === 'this_month') {
+        dateFilter = { gte: new Date(now.getFullYear(), now.getMonth(), 1) };
+    } else if (period === 'last_month') {
+        dateFilter = {
+            gte: new Date(now.getFullYear(), now.getMonth() - 1, 1),
+            lt: new Date(now.getFullYear(), now.getMonth(), 1),
+        };
+    } else if (period === 'this_quarter') {
+        const currentQuarter = Math.floor(now.getMonth() / 3);
+        dateFilter = { gte: new Date(now.getFullYear(), currentQuarter * 3, 1) };
+    }
+
+    // Manager chỉ xem phòng ban mình
+    if (req.user.role === 'MANAGER') {
+        const manager = await prisma.user.findUnique({ where: { id: req.user.id } });
+        departmentId = manager?.departmentId || null;
+        if (!departmentId) {
+            return {
+                empty: true,
+                periodLabel: PERIOD_LABELS[period] || 'Tất cả thời gian',
+                reportData: { departmentName: 'Chưa phân phòng', summary: null, employees: [], byMonth: [], byCategory: [] },
+                detailExpenses: [],
+            };
+        }
+    }
+
+    const userWhere = departmentId ? { departmentId } : {};
+    const users = await prisma.user.findMany({
+        where: userWhere,
+        select: { id: true, name: true, email: true, role: true, department: { select: { name: true } } },
+    });
+    const userIds = users.map(u => u.id);
+
+    const expenseWhere = {
+        userId: { in: userIds },
+        ...(Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {}),
+    };
+
+    const expenses = await prisma.expense.findMany({
+        where: expenseWhere,
+        include: {
+            user: { select: { name: true, email: true, department: { select: { name: true } } } },
+            trip: { select: { destination: true } },
+            fraudAnalysis: { select: { fraudScore: true } },
+            blockchainTx: { select: { txHash: true, blockNumber: true, status: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+    });
+
+    const totalAmount = expenses.reduce((s, e) => s + e.amount, 0);
+    const approved = expenses.filter(e => ['APPROVED', 'REIMBURSED'].includes(e.status)).length;
+    const rejected = expenses.filter(e => e.status === 'REJECTED').length;
+    const pending = expenses.filter(e => e.status === 'PENDING').length;
+    const reimbursed = expenses.filter(e => e.status === 'REIMBURSED').length;
+
+    const byMonth = {};
+    expenses.forEach(e => {
+        const key = `${e.createdAt.getFullYear()}-${String(e.createdAt.getMonth() + 1).padStart(2, '0')}`;
+        if (!byMonth[key]) byMonth[key] = { total: 0, count: 0 };
+        byMonth[key].total += e.amount;
+        byMonth[key].count++;
+    });
+
+    const byCategory = {};
+    expenses.forEach(e => {
+        const cat = normalizeCategory(e.invoiceType).name;
+        if (!byCategory[cat]) byCategory[cat] = { total: 0, count: 0 };
+        byCategory[cat].total += e.amount;
+        byCategory[cat].count++;
+    });
+
+    const employeeStats = users.map(u => {
+        const userExpenses = expenses.filter(e => e.userId === u.id);
+        return {
+            name: u.name,
+            email: u.email,
+            role: u.role,
+            department: u.department?.name,
+            totalExpenses: userExpenses.length,
+            totalAmount: userExpenses.reduce((s, e) => s + e.amount, 0),
+        };
+    });
+
+    let departmentName = 'Tất cả phòng ban';
+    let budgetLimit = null;
+    if (departmentId) {
+        const dept = await prisma.department.findUnique({ where: { id: departmentId } });
+        departmentName = dept?.name || departmentId;
+
+        const policyLimits = await prisma.policyLimit.findMany();
+        const managerLimit = policyLimits.find(p => p.role === 'MANAGER')?.totalPerTripLimit || 30000000;
+        const empLimit = policyLimits.find(p => p.role === 'EMPLOYEE')?.totalPerTripLimit || 15000000;
+        const mgrCount = users.filter(u => u.role === 'MANAGER').length;
+        const empCount = users.filter(u => u.role === 'EMPLOYEE').length;
+        budgetLimit = (mgrCount * managerLimit) + (empCount * empLimit);
+    }
+
+    return {
+        empty: false,
+        periodLabel: PERIOD_LABELS[period] || 'Tất cả thời gian',
+        detailExpenses: expenses,
+        reportData: {
+            departmentName,
+            summary: {
+                totalUsers: users.length,
+                totalExpenses: expenses.length,
+                totalAmount,
+                approved, rejected, pending, reimbursed,
+                budgetLimit,
+            },
+            employees: employeeStats,
+            byMonth: Object.entries(byMonth).map(([month, v]) => ({ month, ...v })).sort((a, b) => a.month.localeCompare(b.month)),
+            byCategory: Object.entries(byCategory).map(([name, v]) => ({ name, ...v })),
+        },
+    };
+}
+
 /**
  * GET /api/admin/reports/department — Báo cáo theo phòng ban
  * Manager: chỉ xem phòng ban mình
@@ -940,123 +1088,57 @@ router.get('/reports/personal', async (req, res, next) => {
  */
 router.get('/reports/department', requireManager, async (req, res, next) => {
     try {
-        let departmentId = req.query.departmentId || null;
-        const period = req.query.period || 'all'; // 'this_month' | 'last_month' | 'this_quarter' | 'all'
-        const customStartDate = req.query.startDate ? new Date(req.query.startDate) : null;
-        const customEndDate = req.query.endDate ? new Date(req.query.endDate) : null;
+        const { reportData } = await buildDepartmentReportContext(req);
+        res.json({ success: true, data: reportData });
+    } catch (error) {
+        next(error);
+    }
+});
 
-        let dateFilter = {};
-        const now = new Date();
-        if (customStartDate && customEndDate) {
-            dateFilter = { gte: customStartDate, lte: customEndDate };
-        } else if (period === 'this_month') {
-            dateFilter = { gte: new Date(now.getFullYear(), now.getMonth(), 1) };
-        } else if (period === 'last_month') {
-            dateFilter = {
-                gte: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-                lt: new Date(now.getFullYear(), now.getMonth(), 1),
-            };
-        } else if (period === 'this_quarter') {
-            const currentQuarter = Math.floor(now.getMonth() / 3);
-            dateFilter = { gte: new Date(now.getFullYear(), currentQuarter * 3, 1) };
+/**
+ * GET /api/admin/reports/export?format=xlsx|csv — Xuất file báo cáo Excel định dạng chuẩn hoặc CSV (UTF-8 BOM)
+ */
+router.get('/reports/export', requireManager, async (req, res, next) => {
+    try {
+        const format = String(req.query.format || 'xlsx').toLowerCase();
+        if (!['xlsx', 'csv'].includes(format)) {
+            return res.status(400).json({ success: false, error: 'Định dạng không hỗ trợ (chỉ hỗ trợ xlsx hoặc csv)' });
         }
 
-        // Manager chỉ xem phòng ban mình
-        if (req.user.role === 'MANAGER') {
-            const manager = await prisma.user.findUnique({ where: { id: req.user.id } });
-            departmentId = manager.departmentId;
-            if (!departmentId) {
-                return res.json({ success: true, data: { summary: null, employees: [], byMonth: [], byCategory: [] } });
-            }
+        const { reportData, detailExpenses, periodLabel } = await buildDepartmentReportContext(req);
+        const [companyInfo, currentUser] = await Promise.all([
+            Promise.resolve(getCompanyInfo()),
+            prisma.user.findUnique({ where: { id: req.user.id }, select: { name: true } }),
+        ]);
+
+        const safeSlug = (reportData.departmentName || 'tat-ca')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+        const dateTag = new Date().toISOString().slice(0, 10);
+
+        if (format === 'csv') {
+            const csvBuffer = buildDepartmentCsvBuffer({ detailExpenses });
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="bao-cao-${safeSlug}-${dateTag}.csv"`);
+            return res.send(csvBuffer);
         }
 
-        // Build where clause
-        const userWhere = departmentId ? { departmentId } : {};
-        const users = await prisma.user.findMany({
-            where: userWhere,
-            select: { id: true, name: true, email: true, role: true, department: { select: { name: true } } },
+        const xlsxBuffer = await buildDepartmentExcelBuffer({
+            departmentName: reportData.departmentName,
+            summary: reportData.summary,
+            byCategory: reportData.byCategory,
+            employees: reportData.employees,
+            detailExpenses,
+            companyInfo,
+            periodLabel,
+            userName: currentUser?.name,
         });
-        const userIds = users.map(u => u.id);
-
-        const expenseWhere = {
-            userId: { in: userIds },
-            ...(Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {}),
-        };
-
-        const expenses = await prisma.expense.findMany({
-            where: expenseWhere,
-            select: { amount: true, status: true, createdAt: true, invoiceType: true, userId: true },
-        });
-
-        const totalAmount = expenses.reduce((s, e) => s + e.amount, 0);
-        const approved = expenses.filter(e => ['APPROVED', 'REIMBURSED'].includes(e.status)).length;
-        const rejected = expenses.filter(e => e.status === 'REJECTED').length;
-        const pending = expenses.filter(e => e.status === 'PENDING').length;
-        const reimbursed = expenses.filter(e => e.status === 'REIMBURSED').length;
-
-        // By month
-        const byMonth = {};
-        expenses.forEach(e => {
-            const key = `${e.createdAt.getFullYear()}-${String(e.createdAt.getMonth() + 1).padStart(2, '0')}`;
-            if (!byMonth[key]) byMonth[key] = { total: 0, count: 0 };
-            byMonth[key].total += e.amount;
-            byMonth[key].count++;
-        });
-
-        // By category (chuẩn hóa danh mục tiếng Việt, gộp hotel và hotel_receipt)
-        const byCategory = {};
-        expenses.forEach(e => {
-            const cat = normalizeCategory(e.invoiceType).name;
-            if (!byCategory[cat]) byCategory[cat] = { total: 0, count: 0 };
-            byCategory[cat].total += e.amount;
-            byCategory[cat].count++;
-        });
-
-        // Per-employee summary
-        const employeeStats = users.map(u => {
-            const userExpenses = expenses.filter(e => e.userId === u.id);
-            return {
-                name: u.name,
-                email: u.email,
-                role: u.role,
-                department: u.department?.name,
-                totalExpenses: userExpenses.length,
-                totalAmount: userExpenses.reduce((s, e) => s + e.amount, 0),
-            };
-        });
-
-        // Department name & estimated budget
-        let departmentName = 'Tất cả phòng ban';
-        let budgetLimit = null;
-        if (departmentId) {
-            const dept = await prisma.department.findUnique({ where: { id: departmentId } });
-            departmentName = dept?.name || departmentId;
-
-            // Tính định mức ngân sách công tác phòng ban dựa theo policy
-            const policyLimits = await prisma.policyLimit.findMany();
-            const managerLimit = policyLimits.find(p => p.role === 'MANAGER')?.totalPerTripLimit || 30000000;
-            const empLimit = policyLimits.find(p => p.role === 'EMPLOYEE')?.totalPerTripLimit || 15000000;
-            const mgrCount = users.filter(u => u.role === 'MANAGER').length;
-            const empCount = users.filter(u => u.role === 'EMPLOYEE').length;
-            budgetLimit = (mgrCount * managerLimit) + (empCount * empLimit);
-        }
-
-        res.json({
-            success: true,
-            data: {
-                departmentName,
-                summary: {
-                    totalUsers: users.length,
-                    totalExpenses: expenses.length,
-                    totalAmount,
-                    approved, rejected, pending, reimbursed,
-                    budgetLimit,
-                },
-                employees: employeeStats,
-                byMonth: Object.entries(byMonth).map(([month, v]) => ({ month, ...v })).sort((a, b) => a.month.localeCompare(b.month)),
-                byCategory: Object.entries(byCategory).map(([name, v]) => ({ name, ...v })),
-            },
-        });
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="bao-cao-${safeSlug}-${dateTag}.xlsx"`);
+        return res.send(Buffer.from(xlsxBuffer));
     } catch (error) {
         next(error);
     }
@@ -1077,7 +1159,7 @@ router.get('/blockchain', requireAdmin, async (req, res, next) => {
                         amount: true,
                         invoiceType: true,
                         status: true,
-                        user: { select: { name: true, email: true } },
+                        user: { select: { name: true, email: true, walletAddress: true } },
                     },
                 },
             },

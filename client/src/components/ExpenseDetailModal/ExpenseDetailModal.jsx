@@ -9,10 +9,16 @@ import {
     X, ClipboardCheck, Link2, Store, Hash,
     Calendar, CreditCard, FileText, CheckCircle, XCircle,
     AlertTriangle, Clock, Loader, ShieldAlert, Shield,
-    ShieldCheck, ZoomIn, Copy, Check, Zap, ExternalLink,
+    ZoomIn, Copy, Check, ExternalLink, RefreshCw, Layers,
 } from 'lucide-react';
 import ImagePreviewModal from '../ImagePreviewModal/ImagePreviewModal.jsx';
-import { getTxUrl } from '../../utils/explorer.js';
+import {
+    getTxUrl,
+    getBlockUrl,
+    getBatchesUrl,
+    getTokenTransfersUrl,
+    getL1RollupUrl,
+} from '../../utils/explorer.js';
 import { getCategoryLabel } from '../../utils/categoryHelper.js';
 import './ExpenseDetailModal.css';
 
@@ -38,8 +44,8 @@ const CHECK_TRANSLATIONS = {
     invoice_type_ok: 'Loại hóa đơn được chấp nhận',
 };
 
-function translateFraudFlag(flag) {
-    if (!flag) return '';
+function parseFraudFlag(flag) {
+    if (!flag) return { source: null, text: '' };
     const raw = String(flag).trim();
 
     const DICT = {
@@ -63,76 +69,92 @@ function translateFraudFlag(flag) {
     };
 
     const lower = raw.toLowerCase().replace(/\s+/g, '_');
-    if (DICT[lower]) return DICT[lower];
+    if (DICT[lower]) return { source: null, text: DICT[lower] };
 
     let content = raw;
-    let prefix = '';
+    let source = null;
     if (content.startsWith('[AI]')) {
-        prefix = 'AI phân tích: ';
+        source = 'AI Gemini';
         content = content.replace(/^\[AI\]\s*/, '');
     } else if (content.startsWith('[Rule]')) {
-        prefix = 'Quy tắc nghiệp vụ: ';
+        source = 'Kiểm tra hệ thống';
         content = content.replace(/^\[Rule\]\s*/, '');
     }
 
-    // Dịch các câu nhận định cụ thể của AI Gemini
+    // Bỏ tiền tố con có dấu ':' thừa để câu thông báo mượt và không bị lặp hai chấm
+    content = content
+        .replace(/^(Dấu hiệu sai lệch số liệu|Lưu ý địa bàn|Cảnh báo trùng lặp giao dịch|Trùng lặp 100% tệp ảnh)\s*:\s*/i, '')
+        .replace(/^Mặt hàng không thuộc diện thanh toán công tác phí\s*:\s*/i, 'Phát hiện mặt hàng không thuộc diện công tác phí — ');
+
+    // Dịch các câu nhận định tiếng Anh (nếu có từ dữ liệu cũ)
+    if (/identical customer and seller phone/i.test(content)) {
+        return { source, text: 'Số điện thoại người mua và người bán trùng nhau bất thường' };
+    }
+    if (/generic customer address|placeholder-like/i.test(content)) {
+        return { source, text: 'Địa chỉ khách hàng ghi chung chung, có dấu hiệu điền mẫu giữ chỗ' };
+    }
+    if (/digitally generated|synthetic image|template.*rather than a scanned/i.test(content)) {
+        return { source, text: 'Ảnh giống mẫu hóa đơn tạo trên máy tính hoặc AI thay vì ảnh chụp hóa đơn giấy thật' };
+    }
+    if (/minor discrepancy in change calculation/i.test(content)) {
+        return { source, text: 'Tiền thừa trả lại trên hóa đơn tính chưa khớp' };
+    }
+    if (/discount calculation inconsistency/i.test(content)) {
+        return { source, text: 'Số tiền giảm giá không khớp với tỷ lệ chiết khấu ghi trên hóa đơn' };
+    }
+    if (/check-in time.*check-out time.*identical|identical.*check-?in.*check-?out/i.test(content)) {
+        return { source, text: 'Giờ vào và giờ ra trùng nhau nhưng vẫn tính phí theo giờ' };
+    }
     if (/inconsistent unit of measurement/i.test(content)) {
-        if (/cigarette|thuốc/i.test(content)) {
-            return prefix + "Đơn vị tính bất hợp lý: sử dụng đơn vị 'ly' cho cả các mặt hàng thuốc lá ('Thuốc Mèo', 'Thuốc Jet') thay vì 'gói' hoặc 'bao'";
-        }
-        return prefix + "Đơn vị tính không đồng nhất hoặc không phù hợp với các mặt hàng trên hóa đơn";
+        return {
+            source,
+            text: /cigarette|thuốc/i.test(content)
+                ? "Đơn vị tính bất hợp lý (dùng 'ly' cho mặt hàng thuốc lá thay vì 'gói' hoặc 'bao')"
+                : 'Đơn vị tính không đồng nhất với các mặt hàng trên hóa đơn',
+        };
     }
     if (/cigarette|tobacco|cigar/i.test(content) && /alcohol|beer|wine|liquor|drink|prohibited|not allowed|personal/i.test(content)) {
-        return prefix + "Phát hiện mặt hàng không thuộc diện thanh toán công tác phí doanh nghiệp (thuốc lá, đồ uống có cồn)";
+        return { source, text: 'Phát hiện mặt hàng không thuộc diện thanh toán công tác phí (thuốc lá, đồ uống có cồn)' };
     }
     if (/photoshop|tamper|manipulat/i.test(content)) {
-        return prefix + 'Phát hiện dấu hiệu chỉnh sửa ảnh (pixel lệch, màu không đều hoặc can thiệp đồ họa)';
+        return { source, text: 'Phát hiện dấu hiệu chỉnh sửa ảnh (lệch pixel, màu nền hoặc font chữ)' };
     }
     if (/synthetic|ai[- ]generated|dall[- ]e|hallucinat/i.test(content)) {
-        return prefix + 'Ảnh có dấu hiệu tạo giả bằng AI (bố cục nhân tạo, ký tự biến dạng, thiếu nếp gấp tự nhiên)';
+        return { source, text: 'Ảnh có dấu hiệu tạo giả bằng AI (bố cục nhân tạo, ký tự biến dạng)' };
     }
     if (/font inconsistency|mismatched font/i.test(content)) {
-        return prefix + 'Kiểu chữ (font) trên hóa đơn không đồng nhất, có dấu hiệu chắp vá số tiền';
+        return { source, text: 'Kiểu chữ (font) trên hóa đơn không đồng nhất, nghi ngờ chắp vá số tiền' };
     }
     if (/pixel artifact|blurry total/i.test(content)) {
-        return prefix + 'Vùng số tiền bị mờ hoặc có dấu hiệu làm mờ viền nhân tạo';
+        return { source, text: 'Vùng số tiền bị mờ hoặc có dấu hiệu chỉnh sửa viền nhân tạo' };
     }
     if (/duplicate|same invoice/i.test(content)) {
-        return prefix + 'Trùng số hóa đơn hoặc thông tin với bản ghi đã tồn tại';
+        return { source, text: 'Trùng số hóa đơn hoặc thông tin với bản ghi đã tồn tại' };
     }
     if (/outside trip|out of (the )?date range/i.test(content)) {
-        return prefix + 'Ngày trên hóa đơn nằm ngoài thời gian công tác đã được duyệt';
+        return { source, text: 'Ngày trên hóa đơn nằm ngoài thời gian công tác đã được duyệt' };
     }
     if (/late night|unusual hour|night/i.test(content)) {
-        return prefix + 'Thời gian xuất hóa đơn vào đêm khuya bất thường';
+        return { source, text: 'Thời gian xuất hóa đơn vào khung giờ đêm khuya bất thường' };
     }
     if (/rounded amount|round number/i.test(content)) {
-        return prefix + 'Số tiền thanh toán được làm tròn chẵn bất thường';
+        return { source, text: 'Số tiền thanh toán được làm tròn chẵn bất thường' };
     }
     if (/arithmetic|calculation|sum of items|total mismatch/i.test(content)) {
-        return prefix + 'Tổng tiền chi tiết các món không khớp với tổng thanh toán trên hóa đơn';
+        return { source, text: 'Tổng tiền chi tiết các món không khớp với tổng thanh toán trên hóa đơn' };
     }
 
-    // Dịch các từ khóa tiếng Anh thường gặp nếu câu còn sót tiếng Anh
-    if (/\b(unit of measurement|cigarettes?|is used for|appropriate unit|pack or stick|glass\/cup)\b/i.test(content)) {
-        return prefix + content
-            .replace(/Inconsistent unit of measurement/gi, 'Đơn vị tính không hợp lý')
-            .replace(/is used for all items/gi, 'áp dụng cho tất cả mặt hàng')
-            .replace(/including cigarettes/gi, 'bao gồm cả thuốc lá')
-            .replace(/where 'pack' or 'stick' would be the appropriate unit/gi, "(trong khi 'bao' hoặc 'gói' mới là đơn vị phù hợp)")
-            .replace(/'ly' - glass\/cup/gi, "'ly'")
-            .replace(/appropriate unit/gi, 'đơn vị phù hợp');
-    }
-
-    return prefix + content;
+    return { source, text: content };
 }
 
-export default function ExpenseDetailModal({ expenseId, onClose }) {
+export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'info' }) {
     const [expense, setExpense] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState('info');
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [showImagePreview, setShowImagePreview] = useState(false);
     const [copiedField, setCopiedField] = useState(null);
+    const [onChainProof, setOnChainProof] = useState(null);
+    const [verifyingProof, setVerifyingProof] = useState(false);
 
     const handleCopy = (text, fieldName) => {
         if (!text) return;
@@ -141,14 +163,43 @@ export default function ExpenseDetailModal({ expenseId, onClose }) {
         setTimeout(() => setCopiedField(null), 2000);
     };
 
+    const verifyBlockchainProof = async (targetId) => {
+        if (!targetId) return;
+        setVerifyingProof(true);
+        try {
+            const res = await expenseAPI.verifyBlockchain(targetId);
+            if (res.success && res.data) {
+                setOnChainProof(res.data);
+                if (res.data.l2BlockNumber) {
+                    setExpense(prev => prev ? {
+                        ...prev,
+                        blockchainTx: prev.blockchainTx ? { ...prev.blockchainTx, blockNumber: res.data.l2BlockNumber } : prev.blockchainTx,
+                    } : prev);
+                }
+            }
+        } catch (err) {
+            console.warn('Lỗi đối soát on-chain:', err.message);
+        } finally {
+            setVerifyingProof(false);
+        }
+    };
+
     useEffect(() => {
         if (!expenseId) return;
         setLoading(true);
+        setActiveTab(initialTab);
+        setOnChainProof(null);
         expenseAPI.get(expenseId)
-            .then((res) => setExpense(res.data))
+            .then((res) => {
+                setExpense(res.data);
+                const bc = res.data?.blockchainTx;
+                if (bc?.txHash && bc.txHash !== 'FAILED') {
+                    verifyBlockchainProof(expenseId);
+                }
+            })
             .catch(console.error)
             .finally(() => setLoading(false));
-    }, [expenseId]);
+    }, [expenseId, initialTab]);
 
     if (!expenseId) return null;
 
@@ -385,51 +436,75 @@ export default function ExpenseDetailModal({ expenseId, onClose }) {
                                     <div className="modal-tab-content">
                                         {fraud.fraudScore !== undefined && fraud.fraudScore !== null ? (
                                             <>
-                                                <div style={{
-                                                    padding: '16px', borderRadius: '12px', marginBottom: '20px',
-                                                    display: 'flex', alignItems: 'center', gap: '16px',
-                                                    background: fraud.fraudScore > 40 ? 'var(--color-danger-bg)' : fraud.fraudScore > 0 ? 'var(--color-warning-bg)' : 'rgba(16, 185, 129, 0.08)',
-                                                }}>
-                                                    <div style={{
-                                                        width: '56px', height: '56px', borderRadius: '50%',
-                                                        background: fraud.fraudScore > 40 ? 'var(--color-danger)' : fraud.fraudScore > 0 ? 'var(--color-warning)' : '#10b981',
-                                                        color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                        fontSize: '20px', fontWeight: 'bold'
-                                                    }}>
-                                                        {fraud.fraudScore}
-                                                    </div>
-                                                    <div>
-                                                        <div style={{ fontSize: '15px', fontWeight: 'bold', color: 'var(--color-text)' }}>
-                                                            Điểm rủi ro AI ({fraud.fraudScore}/100)
+                                                {(() => {
+                                                    const score = Number(fraud.fraudScore) || 0;
+                                                    const risk = expense.riskAssessment || {
+                                                        score,
+                                                        level: score >= 40 ? 'HIGH' : score > 0 ? 'ATTENTION' : 'NORMAL',
+                                                        statusLabel: score >= 40 ? 'Cảnh báo bất thường' : score > 0 ? 'Một số trường thông tin cần đối chiếu' : 'Hóa đơn bình thường',
+                                                        description: score >= 40 ? 'Cần kiểm tra kỹ các cảnh báo bên dưới trước khi phê duyệt.' : score > 0 ? 'Vui lòng đối chiếu thêm thông tin trên hóa đơn gốc.' : 'Không phát hiện dấu hiệu chỉnh sửa hay gian lận.',
+                                                    };
+                                                    const isHigh = risk.level === 'HIGH';
+                                                    const isAttention = risk.level === 'ATTENTION';
+                                                    return (
+                                                        <div style={{
+                                                            padding: '16px', borderRadius: '12px', marginBottom: '20px',
+                                                            display: 'flex', alignItems: 'center', gap: '16px',
+                                                            background: isHigh ? 'var(--color-danger-bg)' : isAttention ? 'var(--color-warning-bg)' : 'rgba(16, 185, 129, 0.08)',
+                                                        }}>
+                                                            <div style={{
+                                                                width: '60px', height: '60px', borderRadius: '50%', flexShrink: 0,
+                                                                background: isHigh ? 'var(--color-danger)' : isAttention ? 'var(--color-warning)' : '#10b981',
+                                                                color: 'white', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                                                                lineHeight: 1.05,
+                                                            }}>
+                                                                <span style={{ fontSize: '19px', fontWeight: 700 }}>{risk.score}</span>
+                                                                <span style={{ fontSize: '10px', opacity: 0.85 }}>/100</span>
+                                                            </div>
+                                                            <div>
+                                                                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--color-text)' }}>
+                                                                    {risk.statusLabel}
+                                                                </div>
+                                                                <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
+                                                                    {risk.description}
+                                                                </div>
+                                                            </div>
                                                         </div>
-                                                        <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-                                                            {fraud.fraudScore > 40 ? 'Nguy cơ cao — Cần kiểm tra kỹ trước khi phê duyệt!' :
-                                                                fraud.fraudScore > 0 ? 'Có dấu hiệu lưu ý — Hãy đối chiếu thêm thông tin' :
-                                                                    'Hóa đơn an toàn — Không phát hiện dấu hiệu giả mạo hay chỉnh sửa'}
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                                    );
+                                                })()}
 
                                                 {fraud.fraudFlags && Array.isArray(fraud.fraudFlags) && fraud.fraudFlags.length > 0 ? (
                                                     <div className="detail-items">
                                                         <div className="detail-items__title" style={{ color: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                             <AlertTriangle size={14} /> Cảnh báo chi tiết ({fraud.fraudFlags.length})
                                                         </div>
-                                                        {fraud.fraudFlags.map((flag, idx) => (
-                                                            <div key={idx} style={{
-                                                                padding: '10px 14px', background: 'rgba(239, 68, 68, 0.05)',
-                                                                borderLeft: '3px solid var(--color-danger)', borderRadius: '0 8px 8px 0',
-                                                                marginBottom: '8px', fontSize: '13px', color: 'var(--color-text)',
-                                                                lineHeight: '1.5'
-                                                            }}>
-                                                                {translateFraudFlag(flag)}
-                                                            </div>
-                                                        ))}
+                                                        {fraud.fraudFlags.map((flag, idx) => {
+                                                            const parsed = parseFraudFlag(flag);
+                                                            return (
+                                                                <div key={idx} style={{
+                                                                    padding: '10px 14px', background: 'rgba(239, 68, 68, 0.05)',
+                                                                    borderLeft: '3px solid var(--color-danger)', borderRadius: '0 8px 8px 0',
+                                                                    marginBottom: '8px', fontSize: '13px', color: 'var(--color-text)',
+                                                                    lineHeight: '1.5', display: 'flex', flexDirection: 'column', gap: 4,
+                                                                }}>
+                                                                    {parsed.source && (
+                                                                        <span style={{
+                                                                            fontSize: 11, fontWeight: 600,
+                                                                            color: parsed.source === 'AI Gemini' ? '#7c6cf0' : '#b45309',
+                                                                            textTransform: 'uppercase', letterSpacing: 0.3,
+                                                                        }}>
+                                                                            {parsed.source}
+                                                                        </span>
+                                                                    )}
+                                                                    <span>{parsed.text}</span>
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
                                                 ) : (
-                                                    <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--color-text-muted)' }}>
-                                                        <CheckCircle size={32} style={{ color: '#10b981', opacity: 0.7, marginBottom: '8px' }} />
-                                                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>AI và hệ thống kiểm tra không phát hiện dấu hiệu bất thường nào.</div>
+                                                    <div style={{ textAlign: 'center', padding: '18px 0', color: 'var(--color-text-muted)' }}>
+                                                        <CheckCircle size={28} style={{ color: '#10b981', opacity: 0.7, marginBottom: '6px' }} />
+                                                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Không ghi nhận cảnh báo chi tiết nào.</div>
                                                     </div>
                                                 )}
                                             </>
@@ -447,124 +522,173 @@ export default function ExpenseDetailModal({ expenseId, onClose }) {
                                     <div className="modal-tab-content">
                                         {isBlockchainSuccess ? (
                                             <>
-                                                <div className="detail-blockchain-status">
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                                        <CheckCircle size={20} style={{ color: '#065f46' }} />
-                                                        <div>
-                                                            <div style={{ fontWeight: 600, color: '#065f46', fontSize: 14 }}>
-                                                                Đã đối soát & Hoàn ứng On-Chain thành công
-                                                            </div>
-                                                            <div style={{ fontSize: 12, color: 'rgba(6, 95, 70, 0.8)', marginTop: 2 }}>
-                                                                Mạng Linea Sepolia (Layer 2 zkEVM) • Token vVND
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <span className="badge badge-success" style={{ fontSize: 11 }}>
-                                                        Bất biến (Immutable)
-                                                    </span>
-                                                </div>
+                                                {(() => {
+                                                    const l2Block = onChainProof?.l2BlockNumber ?? blockchain.blockNumber;
+                                                    const l1Block = onChainProof?.l1FinalizedBlock;
+                                                    const isFinalized = onChainProof?.isFinalizedOnL1;
+                                                    const recipientWallet = onChainProof?.recipientWallet || expense.user?.walletAddress;
+                                                    const submitHash = blockchain.submitTxHash || onChainProof?.submitTxHash;
+                                                    const shortAddr = (a) => a ? `${a.slice(0, 6)}...${a.slice(-4)}` : '—';
+                                                    const shortHash = (h) => h ? `${h.slice(0, 10)}...${h.slice(-8)}` : '—';
 
-                                                <div className="detail-grid">
-                                                    <div className="detail-row detail-row--full" style={{ padding: '12px 0' }}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                                                            <div className="detail-row__label">
-                                                                <Hash size={14} /> Mã giao dịch (Transaction Hash)
-                                                            </div>
-                                                            <div style={{ display: 'flex', gap: 6 }}>
+                                                    return (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                                            {/* 1. Thanh trạng thái gọn */}
+                                                            <div className="detail-blockchain-status" style={{ padding: '12px 14px' }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                                                    <CheckCircle size={18} style={{ color: '#065f46', flexShrink: 0 }} />
+                                                                    <div>
+                                                                        <div style={{ fontWeight: 600, color: '#065f46', fontSize: 13.5 }}>
+                                                                            Hoàn ứng thành công · Linea Sepolia (L2)
+                                                                        </div>
+                                                                        <div style={{ fontSize: 11.5, color: 'rgba(6, 95, 70, 0.8)' }}>
+                                                                            {isFinalized === true
+                                                                                ? `Đã chốt Batch lên Ethereum L1 (Mốc #${l1Block})`
+                                                                                : isFinalized === false
+                                                                                    ? `Đã xác nhận L2 • Chờ gom Batch L1 (Mốc #${l1Block})`
+                                                                                    : 'Đang đồng bộ trạng thái mạng Linea'}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
                                                                 <button
                                                                     type="button"
                                                                     className="blockchain-copy-btn"
-                                                                    onClick={() => handleCopy(blockchain.txHash, 'tx')}
+                                                                    onClick={() => verifyBlockchainProof(expense.id)}
+                                                                    disabled={verifyingProof}
+                                                                    title="Kiểm tra lại trạng thái mới nhất từ Blockchain"
                                                                 >
-                                                                    {copiedField === 'tx' ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                                                                    <span>{copiedField === 'tx' ? 'Đã sao chép' : 'Sao chép'}</span>
+                                                                    <RefreshCw size={12} className={verifyingProof ? 'spinner-icon' : ''} />
+                                                                    <span>{verifyingProof ? 'Đang kiểm tra...' : 'Làm mới'}</span>
                                                                 </button>
-                                                                <a
-                                                                    href={getTxUrl(blockchain.txHash)}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="blockchain-copy-btn"
-                                                                    style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600 }}
-                                                                >
-                                                                    <ExternalLink size={12} /> Lineascan ↗
-                                                                </a>
+                                                            </div>
+
+                                                            {/* 2. Dòng tiền trực quan: Quỹ -> Ví nhân viên */}
+                                                            <div style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                gap: 12,
+                                                                flexWrap: 'wrap',
+                                                                padding: '12px 14px',
+                                                                borderRadius: 10,
+                                                                border: '1px solid var(--color-border)',
+                                                                background: 'rgba(248, 250, 252, 0.7)',
+                                                            }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13 }}>
+                                                                    <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>Quỹ Smart Contract</span>
+                                                                    <span style={{ color: '#0f766e', fontWeight: 700, background: 'rgba(16,185,129,0.12)', padding: '2px 8px', borderRadius: 999 }}>
+                                                                        → +{Math.floor(expense.amount || 0).toLocaleString('vi-VN')} vVND →
+                                                                    </span>
+                                                                    <span style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--color-text)' }} title={recipientWallet || ''}>
+                                                                        {recipientWallet ? shortAddr(recipientWallet) : 'Ví nhân viên'}
+                                                                    </span>
+                                                                </div>
+                                                                {recipientWallet && (
+                                                                    <a
+                                                                        href={getTokenTransfersUrl(recipientWallet)}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="blockchain-copy-btn"
+                                                                        style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600 }}
+                                                                    >
+                                                                        <ExternalLink size={12} /> Lịch sử ví vVND
+                                                                    </a>
+                                                                )}
+                                                            </div>
+
+                                                            {/* 3. Lưới 4 thông số chính */}
+                                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                                                                <div style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--color-border)' }}>
+                                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Block L2 (Linea)</div>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                                                                        <strong style={{ fontFamily: 'monospace', fontSize: 13 }}>
+                                                                            {l2Block != null ? `#${l2Block}` : (verifyingProof ? 'Đang tải...' : '—')}
+                                                                        </strong>
+                                                                        {l2Block != null && (
+                                                                            <a href={getBlockUrl(l2Block)} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11.5, color: '#2b9e9e', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                                                                Xem Block <ExternalLink size={11} />
+                                                                            </a>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                <div style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--color-border)' }}>
+                                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Batch Rollup & L1</div>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
+                                                                        <a href={getBatchesUrl()} target="_blank" rel="noopener noreferrer" style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                                                            <Layers size={12} /> Batches L2 <ExternalLink size={11} />
+                                                                        </a>
+                                                                        <a href={getL1RollupUrl(onChainProof?.l1RollupContract)} target="_blank" rel="noopener noreferrer" style={{ color: '#64748b', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                                                            L1 Rollup <ExternalLink size={11} />
+                                                                        </a>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--color-border)' }}>
+                                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Mã phiếu Smart Contract</div>
+                                                                    <strong style={{ fontFamily: 'monospace', fontSize: 13 }}>
+                                                                        {blockchain.blockchainId != null ? `#${blockchain.blockchainId}` : '—'}
+                                                                    </strong>
+                                                                </div>
+
+                                                                <div style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--color-border)' }}>
+                                                                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>Phí Gas / Thời gian</div>
+                                                                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                                                                        {blockchain.gasUsed ? `${Number(blockchain.gasUsed).toLocaleString('vi-VN')} gas` : '—'}
+                                                                        {onChainProof?.l2Timestamp && (
+                                                                            <span style={{ fontWeight: 400, color: 'var(--color-text-muted)', marginLeft: 6 }}>
+                                                                                · {new Date(onChainProof.l2Timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* 4. Mã giao dịch & Hash rút gọn */}
+                                                            <div style={{ border: '1px solid var(--color-border)', borderRadius: 10, padding: '4px 12px' }}>
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--color-border-light, #f1f5f9)', gap: 8, flexWrap: 'wrap' }}>
+                                                                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>TX Giải ngân</span>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                                        <code style={{ fontSize: 12 }}>{shortHash(blockchain.txHash)}</code>
+                                                                        <button type="button" className="blockchain-copy-btn" onClick={() => handleCopy(blockchain.txHash, 'tx')}>
+                                                                            {copiedField === 'tx' ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                                                                        </button>
+                                                                        <a href={getTxUrl(blockchain.txHash)} target="_blank" rel="noopener noreferrer" className="blockchain-copy-btn" style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600 }}>
+                                                                            <ExternalLink size={12} /> Lineascan
+                                                                        </a>
+                                                                    </div>
+                                                                </div>
+
+                                                                {submitHash && submitHash !== blockchain.txHash && (
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--color-border-light, #f1f5f9)', gap: 8, flexWrap: 'wrap' }}>
+                                                                        <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>TX Ghi nhận đơn</span>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                                            <code style={{ fontSize: 12 }}>{shortHash(submitHash)}</code>
+                                                                            <button type="button" className="blockchain-copy-btn" onClick={() => handleCopy(submitHash, 'submitTx')}>
+                                                                                {copiedField === 'submitTx' ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                                                                            </button>
+                                                                            <a href={getTxUrl(submitHash)} target="_blank" rel="noopener noreferrer" className="blockchain-copy-btn" style={{ color: '#2b9e9e', textDecoration: 'none', fontWeight: 600 }}>
+                                                                                <ExternalLink size={12} /> Lineascan
+                                                                            </a>
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', gap: 8, flexWrap: 'wrap' }}>
+                                                                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>SHA-256 Hóa đơn</span>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                                        <code style={{ fontSize: 12 }}>{expense.invoiceHash ? shortHash(expense.invoiceHash) : '—'}</code>
+                                                                        {expense.invoiceHash && (
+                                                                            <button type="button" className="blockchain-copy-btn" onClick={() => handleCopy(expense.invoiceHash, 'hash')}>
+                                                                                {copiedField === 'hash' ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
                                                             </div>
                                                         </div>
-                                                        <div className="detail-row__value detail-row__value--mono" style={{ marginTop: 4, width: '100%', textAlign: 'left' }}>
-                                                            {blockchain.txHash}
-                                                        </div>
-                                                    </div>
-
-                                                    <DetailRow
-                                                        icon={Link2}
-                                                        label="Mã phiếu Smart Contract"
-                                                        value={blockchain.blockchainId != null ? `#${blockchain.blockchainId}` : '—'}
-                                                        subtext="Mã định danh phiếu chi lưu trong Hợp đồng thông minh"
-                                                    />
-
-                                                    <div className="detail-row detail-row--full" style={{ padding: '12px 0' }}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                                                            <div className="detail-row__label">
-                                                                <ShieldCheck size={14} /> Dấu vân tay số hóa đơn (SHA-256 Hash)
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                className="blockchain-copy-btn"
-                                                                onClick={() => handleCopy(expense.invoiceHash, 'hash')}
-                                                            >
-                                                                {copiedField === 'hash' ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                                                                <span>{copiedField === 'hash' ? 'Đã sao chép' : 'Sao chép'}</span>
-                                                            </button>
-                                                        </div>
-                                                        <div className="detail-row__value detail-row__value--mono" style={{ marginTop: 4, width: '100%', textAlign: 'left' }}>
-                                                            {expense.invoiceHash || '—'}
-                                                        </div>
-                                                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                                                            Mã băm mật mã học chứng minh hóa đơn không bị chỉnh sửa sau khi lưu
-                                                        </div>
-                                                    </div>
-
-                                                    <DetailRow
-                                                        icon={CreditCard}
-                                                        label="Số tiền giải ngân"
-                                                        value={`${formatMoney(expense.amount)}`}
-                                                        highlight
-                                                        subtext="Tương đương token vVND (1 vVND = 1 VNĐ)"
-                                                    />
-
-                                                    {blockchain.gasUsed && (
-                                                        <DetailRow
-                                                            icon={Zap}
-                                                            label="Phí giao dịch mạng (Gas Used)"
-                                                            value={`${Number(blockchain.gasUsed).toLocaleString('vi-VN')} gas`}
-                                                            subtext="Năng lượng mạng Linea Sepolia đã tiêu thụ"
-                                                        />
-                                                    )}
-                                                </div>
-
-                                                <div style={{
-                                                    marginTop: 16,
-                                                    padding: '14px 16px',
-                                                    background: 'rgba(43, 158, 158, 0.08)',
-                                                    borderRadius: 10,
-                                                    border: '1px solid rgba(43, 158, 158, 0.2)',
-                                                    fontSize: 12,
-                                                    color: 'var(--color-text)',
-                                                    display: 'flex',
-                                                    gap: 12,
-                                                    alignItems: 'flex-start',
-                                                    lineHeight: 1.6
-                                                }}>
-                                                    <ShieldCheck size={18} style={{ color: '#2b9e9e', flexShrink: 0, marginTop: 2 }} />
-                                                    <div>
-                                                        <div style={{ fontWeight: 600, color: '#2b9e9e', marginBottom: 2 }}>
-                                                            Bảo chứng minh bạch bằng Smart Contract:
-                                                        </div>
-                                                        <div>
-                                                            Phiếu chi này đã được ghi nhận vào sổ cái <strong>Linea Sepolia (Layer 2 zkEVM)</strong>. Bất kỳ ai có thẩm quyền đều có thể đối chiếu mã băm và giao dịch trên Lineascan Explorer, đảm bảo 100% tính toàn vẹn và chống gian lận số liệu.
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                                    );
+                                                })()}
                                             </>
                                         ) : isBlockchainFailed ? (
                                             <div style={{ textAlign: 'center', padding: '32px 16px' }}>

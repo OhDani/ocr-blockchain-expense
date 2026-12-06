@@ -67,3 +67,26 @@ export function getAddressUrl(address) {
     if (!address) return '#';
     return `${EXPLORER_BASE.replace(/\/$/, '')}/address/${address}`;
 }
+
+export function getTokenTransfersUrl(address) {
+    if (!address) return '#';
+    return `${EXPLORER_BASE.replace(/\/$/, '')}/address/${address}#tokentxns`;
+}
+
+export function getBlockUrl(blockNumber) {
+    if (blockNumber == null) return '#';
+    return `${EXPLORER_BASE.replace(/\/$/, '')}/block/${blockNumber}`;
+}
+
+export function getBatchesUrl() {
+    return `${EXPLORER_BASE.replace(/\/$/, '')}/batches`;
+}
+
+export function getBatchUrl(batchNumber) {
+    if (batchNumber == null) return getBatchesUrl();
+    return `${EXPLORER_BASE.replace(/\/$/, '')}/batch/${batchNumber}`;
+}
+
+export function getL1RollupUrl(contract = '0xB218f8A4Bc926cF1cA7b3423c154a0D627Bdb7E5') {
+    return `https://sepolia.etherscan.io/address/${contract}`;
+}
