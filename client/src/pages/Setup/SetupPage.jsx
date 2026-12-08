@@ -1,10 +1,15 @@
 /**
- * SetupPage.jsx — Trang khởi tạo hệ thống (lần đầu triển khai)
+ * SetupPage.jsx — Institutional SaaS Enterprise Setup
  */
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Building2, User, Mail, Lock, ArrowRight } from 'lucide-react';
+import {
+    Building2, User, Mail, Lock, ArrowRight, CheckCircle2,
+    Loader2, ScanLine,
+} from 'lucide-react';
+import AuthBrandShowcase from '../Login/AuthBrandShowcase.jsx';
+import '../Login/LoginPage.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -15,7 +20,7 @@ export default function SetupPage() {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [step, setStep] = useState(1); // 1: company, 2: admin
+    const [step, setStep] = useState(1);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -44,7 +49,6 @@ export default function SetupPage() {
             const data = await res.json();
             if (!data.success) throw new Error(data.error);
 
-            // Redirect to login
             navigate('/login', { state: { setupSuccess: true } });
         } catch (err) {
             setError(err.message || 'Lỗi khởi tạo hệ thống');
@@ -54,213 +58,165 @@ export default function SetupPage() {
     };
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)',
-            padding: 20,
-        }}>
-            <div style={{
-                width: '100%', maxWidth: 520,
-                background: 'rgba(255,255,255,0.03)',
-                backdropFilter: 'blur(20px)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                borderRadius: 20, padding: 40,
-                boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
-            }}>
-                {/* Header */}
-                <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <div style={{
-                        width: 64, height: 64, borderRadius: 16,
-                        background: 'linear-gradient(135deg, #2b9e9e, #1a3a5c)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        margin: '0 auto 16px', boxShadow: '0 8px 24px rgba(43,158,158,0.3)',
-                    }}>
-                        <Shield size={32} color="white" />
+        <div className="auth-split">
+            <AuthBrandShowcase
+                networkLabel="Khởi tạo lần đầu"
+                eyebrow="Enterprise Onboarding"
+                headline="Thiết lập không gian quản trị doanh nghiệp"
+                description="Khởi tạo hồ sơ tổ chức và tài khoản Quản trị viên để cấu hình phòng ban, định mức và giải ngân hoàn ứng."
+                footerLeft="FlexiTrip Setup"
+                footerRight="v1.0.0"
+            />
+
+            <main className="auth-form-panel">
+                <div className="auth-form-box">
+                    <div className="auth-form-header">
+                        <h1>Khởi tạo FlexiTrip</h1>
+                        <p>Hoàn tất 2 bước để kích hoạt hệ thống cho doanh nghiệp.</p>
                     </div>
-                    <h1 style={{ color: 'white', fontSize: 24, fontWeight: 700, marginBottom: 8 }}>
-                        Khởi tạo FlexiTrip
-                    </h1>
-                    <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>
-                        Thiết lập hệ thống quản lý chi phí công tác cho doanh nghiệp
-                    </p>
-                </div>
 
-                {/* Steps indicator */}
-                <div style={{
-                    display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 28,
-                }}>
-                    {[1, 2].map(s => (
-                        <div key={s} style={{
-                            width: s === step ? 32 : 8, height: 8, borderRadius: 4,
-                            background: s <= step ? '#2b9e9e' : 'rgba(255,255,255,0.1)',
-                            transition: 'all 0.3s ease',
-                        }} />
-                    ))}
-                </div>
-
-                {error && (
-                    <div style={{
-                        background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)',
-                        borderRadius: 10, padding: '10px 14px', marginBottom: 20,
-                        color: '#fca5a5', fontSize: 13,
-                    }}>
-                        {error}
+                    <div className="setup-steps" aria-label="Tiến trình thiết lập">
+                        <div className={`setup-step-pill ${step === 1 ? 'setup-step-pill--active' : 'setup-step-pill--done'}`}>
+                            <ScanLine size={14} aria-hidden="true" />
+                            <span>1. Doanh nghiệp</span>
+                        </div>
+                        <div className={`setup-step-pill ${step === 2 ? 'setup-step-pill--active' : ''}`}>
+                            <User size={14} aria-hidden="true" />
+                            <span>2. Quản trị viên</span>
+                        </div>
                     </div>
-                )}
 
-                <form onSubmit={handleSubmit}>
-                    {step === 1 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <div>
-                                <label style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginBottom: 6, display: 'block' }}>
-                                    <Building2 size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                                    Tên công ty *
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={form.companyName}
-                                    onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-                                    placeholder="VD: Công ty TNHH ABC"
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                                        color: 'white', fontSize: 14, outline: 'none',
-                                        transition: 'border-color 0.2s',
-                                    }}
-                                    onFocus={(e) => e.target.style.borderColor = '#2b9e9e'}
-                                    onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
-                                />
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => form.companyName ? setStep(2) : setError('Vui lòng nhập tên công ty')}
-                                style={{
-                                    width: '100%', padding: '12px', borderRadius: 10,
-                                    background: 'linear-gradient(135deg, #2b9e9e, #1a8a8a)',
-                                    color: 'white', border: 'none', fontSize: 15, fontWeight: 600,
-                                    cursor: 'pointer', display: 'flex', alignItems: 'center',
-                                    justifyContent: 'center', gap: 8, marginTop: 8,
-                                    transition: 'transform 0.1s, box-shadow 0.2s',
-                                    boxShadow: '0 4px 16px rgba(43,158,158,0.3)',
-                                }}
-                                onMouseDown={(e) => e.target.style.transform = 'scale(0.98)'}
-                                onMouseUp={(e) => e.target.style.transform = 'scale(1)'}
-                            >
-                                Tiếp tục <ArrowRight size={16} />
-                            </button>
-                        </div>
-                    ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <div style={{
-                                background: 'rgba(43,158,158,0.08)', border: '1px solid rgba(43,158,158,0.15)',
-                                borderRadius: 10, padding: '10px 14px',
-                                color: 'rgba(255,255,255,0.7)', fontSize: 13,
-                            }}>
-                                🏢 {form.companyName}
-                                <span onClick={() => setStep(1)} style={{
-                                    marginLeft: 8, color: '#2b9e9e', cursor: 'pointer', textDecoration: 'underline',
-                                }}>Sửa</span>
-                            </div>
-                            <div>
-                                <label style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginBottom: 6, display: 'block' }}>
-                                    <User size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                                    Tên quản trị viên *
-                                </label>
-                                <input
-                                    type="text" required value={form.adminName}
-                                    onChange={(e) => setForm({ ...form, adminName: e.target.value })}
-                                    placeholder="Nguyễn Văn Admin"
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                                        color: 'white', fontSize: 14, outline: 'none',
-                                    }}
-                                    onFocus={(e) => e.target.style.borderColor = '#2b9e9e'}
-                                    onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
-                                />
-                            </div>
-                            <div>
-                                <label style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginBottom: 6, display: 'block' }}>
-                                    <Mail size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                                    Email đăng nhập *
-                                </label>
-                                <input
-                                    type="email" required value={form.email}
-                                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                                    placeholder="admin@company.vn"
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                                        color: 'white', fontSize: 14, outline: 'none',
-                                    }}
-                                    onFocus={(e) => e.target.style.borderColor = '#2b9e9e'}
-                                    onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
-                                />
-                            </div>
-                            <div>
-                                <label style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginBottom: 6, display: 'block' }}>
-                                    <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                                    Mật khẩu *
-                                </label>
-                                <input
-                                    type="password" required minLength={6} value={form.password}
-                                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                                    placeholder="Tối thiểu 6 ký tự"
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                                        color: 'white', fontSize: 14, outline: 'none',
-                                    }}
-                                    onFocus={(e) => e.target.style.borderColor = '#2b9e9e'}
-                                    onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
-                                />
-                            </div>
-                            <div>
-                                <label style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, marginBottom: 6, display: 'block' }}>
-                                    <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                                    Xác nhận mật khẩu *
-                                </label>
-                                <input
-                                    type="password" required minLength={6} value={form.confirmPassword}
-                                    onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                                    placeholder="Nhập lại mật khẩu"
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: 10,
-                                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                                        color: 'white', fontSize: 14, outline: 'none',
-                                    }}
-                                    onFocus={(e) => e.target.style.borderColor = '#2b9e9e'}
-                                    onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
-                                />
-                            </div>
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                style={{
-                                    width: '100%', padding: '12px', borderRadius: 10,
-                                    background: loading ? 'rgba(43,158,158,0.5)' : 'linear-gradient(135deg, #2b9e9e, #1a8a8a)',
-                                    color: 'white', border: 'none', fontSize: 15, fontWeight: 600,
-                                    cursor: loading ? 'not-allowed' : 'pointer',
-                                    display: 'flex', alignItems: 'center',
-                                    justifyContent: 'center', gap: 8, marginTop: 8,
-                                    boxShadow: '0 4px 16px rgba(43,158,158,0.3)',
-                                }}
-                            >
-                                {loading ? 'Đang khởi tạo...' : '🚀 Khởi tạo hệ thống'}
-                            </button>
-                        </div>
-                    )}
-                </form>
+                    {error && <div className="auth-error">{error}</div>}
 
-                <p style={{
-                    textAlign: 'center', marginTop: 24,
-                    color: 'rgba(255,255,255,0.3)', fontSize: 12,
-                }}>
-                    FlexiTrip — Hệ thống quản lý chi phí công tác
-                </p>
-            </div>
+                    <form className="auth-form" onSubmit={handleSubmit}>
+                        {step === 1 ? (
+                            <>
+                                <div className="form-group">
+                                    <label htmlFor="companyName">
+                                        Tên công ty <span className="required-star">*</span>
+                                    </label>
+                                    <input
+                                        id="companyName"
+                                        type="text"
+                                        className="form-input"
+                                        required
+                                        value={form.companyName}
+                                        onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                                        placeholder="VD: Công ty TNHH Công nghệ ABC"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    className="btn btn-primary auth-submit-btn"
+                                    onClick={() => {
+                                        if (!form.companyName.trim()) {
+                                            setError('Vui lòng nhập tên công ty');
+                                            return;
+                                        }
+                                        setError('');
+                                        setStep(2);
+                                    }}
+                                >
+                                    <span>Tiếp tục</span>
+                                    <ArrowRight size={16} aria-hidden="true" />
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <div className="setup-company-chip">
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                        <Building2 size={15} aria-hidden="true" />
+                                        {form.companyName}
+                                    </span>
+                                    <button type="button" onClick={() => setStep(1)}>Sửa</button>
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="adminName">
+                                        Tên quản trị viên <span className="required-star">*</span>
+                                    </label>
+                                    <input
+                                        id="adminName"
+                                        type="text"
+                                        className="form-input"
+                                        required
+                                        value={form.adminName}
+                                        onChange={(e) => setForm({ ...form, adminName: e.target.value })}
+                                        placeholder="Nguyễn Văn Admin"
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="adminEmail">
+                                        <Mail size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
+                                        Email <span className="required-star">*</span>
+                                    </label>
+                                    <input
+                                        id="adminEmail"
+                                        type="email"
+                                        className="form-input"
+                                        required
+                                        value={form.email}
+                                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                        placeholder="admin@company.vn"
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="adminPassword">
+                                        <Lock size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
+                                        Mật khẩu <span className="required-star">*</span>
+                                    </label>
+                                    <input
+                                        id="adminPassword"
+                                        type="password"
+                                        className="form-input"
+                                        required
+                                        minLength={6}
+                                        value={form.password}
+                                        onChange={(e) => setForm({ ...form, password: e.target.value })}
+                                        placeholder="Tối thiểu 6 ký tự"
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="adminConfirmPassword">
+                                        Xác nhận mật khẩu <span className="required-star">*</span>
+                                    </label>
+                                    <input
+                                        id="adminConfirmPassword"
+                                        type="password"
+                                        className="form-input"
+                                        required
+                                        minLength={6}
+                                        value={form.confirmPassword}
+                                        onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                                        placeholder="Nhập lại mật khẩu"
+                                    />
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary auth-submit-btn"
+                                    disabled={loading}
+                                >
+                                    {loading ? (
+                                        <>
+                                            <Loader2 size={16} className="spin" aria-hidden="true" />
+                                            <span>Đang khởi tạo...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <CheckCircle2 size={16} aria-hidden="true" />
+                                            <span>Khởi tạo hệ thống</span>
+                                        </>
+                                    )}
+                                </button>
+                            </>
+                        )}
+                    </form>
+                </div>
+            </main>
         </div>
     );
 }

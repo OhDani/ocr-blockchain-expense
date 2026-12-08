@@ -1,6 +1,5 @@
 /**
- * DashboardPage.jsx — Tổng quan cho nhân viên & quản lý
- * Tích hợp Trợ lý nhắc việc thông minh, Ngữ cảnh chuyến đi & Ví hoàn ứng Web3
+ * DashboardPage.jsx — Employee & Manager Clean 3-Layer Overview
  */
 
 import { useState, useEffect, useMemo } from 'react';
@@ -10,19 +9,19 @@ import { tripAPI, expenseAPI, userAPI } from '../../api/client.js';
 import {
     Wallet, Clock, CheckCircle2, Plane, Camera,
     FileText, Eye, Copy, Check, ExternalLink,
-    AlertCircle, ShieldCheck, ArrowRight, Plus, ChevronRight
+    AlertCircle, ArrowRight, Plus, ChevronRight,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 import { getCategoryLabel } from '../../utils/categoryHelper.js';
-import { fetchOnChainVNDBalance } from '../../utils/explorer.js';
+import { fetchOnChainVNDBalance, getAddressUrl } from '../../utils/explorer.js';
 import './DashboardPage.css';
 
 const STATUS_MAP = {
-    PENDING: { label: 'Chờ duyệt', className: 'badge-warning', color: '#fbbf24' },
-    APPROVED: { label: 'Đã duyệt', className: 'badge-info', color: '#60a5fa' },
-    REJECTED: { label: 'Từ chối', className: 'badge-danger', color: '#f87171' },
-    REIMBURSED: { label: 'Đã hoàn ứng', className: 'badge-success', color: '#34d399' },
+    PENDING: { label: 'Chờ duyệt', className: 'badge-warning', color: '#D97706' },
+    APPROVED: { label: 'Đã duyệt', className: 'badge-info', color: '#2563EB' },
+    REJECTED: { label: 'Từ chối', className: 'badge-danger', color: '#DC2626' },
+    REIMBURSED: { label: 'Đã hoàn ứng', className: 'badge-success', color: '#059669' },
 };
 
 export default function DashboardPage() {
@@ -92,7 +91,6 @@ export default function DashboardPage() {
         return () => { isMounted = false; };
     }, [user?.walletAddress]);
 
-    // Copy ví vào Clipboard
     const handleCopyAddress = (addr) => {
         if (!addr) return;
         navigator.clipboard.writeText(addr);
@@ -100,12 +98,9 @@ export default function DashboardPage() {
         setTimeout(() => setCopied(false), 2000);
     };
 
-    // Địa chỉ ví nhận & số dư an toàn trực tiếp từ Blockchain (tránh hiển thị 0đ giả khi RPC đang nghẽn)
     const activeWallet = walletInfo?.address || walletInfo?.walletAddress || user?.walletAddress;
     const walletBalance = walletInfo?.balance ?? walletInfo?.tokenBalance ?? null;
-    const isRegisteredOnChain = walletInfo?.isRegisteredOnChain;
 
-    // Tính toán số liệu thống kê dòng tiền
     const totalAmount = useMemo(() => expenses.reduce((sum, e) => sum + (e.amount || 0), 0), [expenses]);
     const pendingExpenses = useMemo(() => expenses.filter(e => e.status === 'PENDING'), [expenses]);
     const pendingAmount = useMemo(() => pendingExpenses.reduce((sum, e) => sum + (e.amount || 0), 0), [pendingExpenses]);
@@ -114,31 +109,24 @@ export default function DashboardPage() {
     const reimbursedExpenses = useMemo(() => expenses.filter(e => e.status === 'REIMBURSED'), [expenses]);
     const reimbursedAmount = useMemo(() => reimbursedExpenses.reduce((sum, e) => sum + (e.amount || 0), 0), [reimbursedExpenses]);
     const reimbursedCount = reimbursedExpenses.length;
+    const rejectedCount = useMemo(() => expenses.filter(e => e.status === 'REJECTED').length, [expenses]);
 
-    const approvedExpenses = useMemo(() => expenses.filter(e => e.status === 'APPROVED'), [expenses]);
-    const approvedCount = approvedExpenses.length;
-
-    const rejectedExpenses = useMemo(() => expenses.filter(e => e.status === 'REJECTED'), [expenses]);
-    const rejectedCount = rejectedExpenses.length;
-
-    // Chuyến công tác đang diễn ra hoặc chuyến gần nhất
     const activeTrip = useMemo(() => {
         if (!trips.length) return null;
+        const ownTrips = user?.id ? trips.filter(t => t.userId === user.id) : trips;
+        const pool = ownTrips.length > 0 ? ownTrips : trips;
         const now = new Date();
-        const ongoing = trips.find(t => t.status === 'ONGOING');
+        const ongoing = pool.find(t => t.status === 'ONGOING');
         if (ongoing) return ongoing;
-        const dateMatched = trips.find(t => {
-            const start = new Date(t.startDate);
-            const end = new Date(t.endDate);
-            return start <= now && now <= end;
-        });
-        return dateMatched || trips[0];
-    }, [trips]);
+        const dateMatched = pool.find(t => new Date(t.startDate) <= now && now <= new Date(t.endDate));
+        return dateMatched || pool[0];
+    }, [trips, user?.id]);
 
-    // Ngân sách chuyến công tác hiện tại & số tiền đã hoàn ứng cho chuyến gần nhất
     const tripStats = useMemo(() => {
         if (!activeTrip) return null;
-        const tripExps = expenses.filter(e => e.tripId === activeTrip.id);
+        const tripExps = Array.isArray(activeTrip.expenses) && activeTrip.expenses.length > 0
+            ? activeTrip.expenses
+            : expenses.filter(e => e.tripId === activeTrip.id);
         const spent = tripExps.reduce((sum, e) => sum + (e.amount || 0), 0);
         const reimbursed = tripExps
             .filter(e => e.status === 'REIMBURSED')
@@ -148,7 +136,6 @@ export default function DashboardPage() {
         return { spent, reimbursed, budget, percent };
     }, [activeTrip, expenses]);
 
-    // Dữ liệu biểu đồ trạng thái (Donut Chart)
     const pieData = useMemo(() => {
         const counts = { PENDING: 0, APPROVED: 0, REIMBURSED: 0, REJECTED: 0 };
         expenses.forEach(e => {
@@ -160,381 +147,245 @@ export default function DashboardPage() {
                 status,
                 name: STATUS_MAP[status]?.label || status,
                 value: count,
-                color: STATUS_MAP[status]?.color || '#94a3b8',
+                color: STATUS_MAP[status]?.color || '#94A3B8',
             }));
     }, [expenses]);
 
-    // Trợ lý nhắc việc thông minh (Smart Action Digest)
-    const smartDigest = useMemo(() => {
-        if (rejectedCount > 0) {
-            return {
-                type: 'danger',
-                icon: AlertCircle,
-                text: `Có ${rejectedCount} hóa đơn bị từ chối cần bạn kiểm tra lại hoặc gửi khiếu nại`,
-                link: '/expenses',
-                linkText: 'Xem chi tiết →',
-            };
-        }
-        if (pendingCount > 0) {
-            return {
-                type: 'warning',
-                icon: Clock,
-                text: `${pendingAmount.toLocaleString('vi-VN')}đ (${pendingCount} hóa đơn) đang chờ Quản lý phê duyệt`,
-                link: '/expenses',
-                linkText: 'Theo dõi tiến độ →',
-            };
-        }
-        if (reimbursedCount > 0) {
-            return {
-                type: 'success',
-                icon: ShieldCheck,
-                text: `Tất cả hồ sơ đã giải quyết xong · ${reimbursedAmount.toLocaleString('vi-VN')}đ đã hoàn ứng on-chain`,
-                link: '/expenses',
-                linkText: 'Lịch sử thanh toán →',
-            };
-        }
-        return {
-            type: 'info',
-            icon: CheckCircle2,
-            text: 'Hệ thống đã sẵn sàng. Hãy tải lên hóa đơn đầu tiên để bắt đầu quy trình hoàn ứng tự động',
-            link: '/upload',
-            linkText: 'Tải lên ngay →',
-        };
-    }, [rejectedCount, pendingCount, pendingAmount, reimbursedCount, reimbursedAmount]);
-
-    // Format ngày và thời gian chào hỏi
-    const hour = new Date().getHours();
-    const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
     const currentDateStr = new Intl.DateTimeFormat('vi-VN', {
-        weekday: 'long',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
+        weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date());
 
     if (loading) {
         return <div className="loading-center"><div className="spinner" /></div>;
     }
 
-    const DigestIcon = smartDigest.icon;
-
     return (
-        <div className="dashboard">
-            {/* ── 1. Welcome Banner (Ý tưởng 1 & 2 kết hợp) ── */}
-            <div className="welcome-banner">
-                <div className="welcome-banner__top">
-                    <span className="welcome-banner__date">{currentDateStr}</span>
-                    <span className="welcome-banner__divider">·</span>
-                    <span className="welcome-banner__greeting">{greeting}</span>
+        <div className="emp-dash">
+            {/* ── Layer 1: Clean Header ── */}
+            <div className="emp-dash__header">
+                <div>
+                    <div className="emp-dash__eyebrow">{currentDateStr}</div>
+                    <h1 className="emp-dash__title">Xin chào, {user?.name}</h1>
+                    <p className="emp-dash__sub">
+                        {user?.department?.name ? `${user.department.name} · ` : ''}
+                        {user?.role === 'MANAGER'
+                            ? 'Quản lý chuyến công tác phòng ban và chi phí cá nhân'
+                            : 'Theo dõi chi phí công tác và hoàn ứng vVND'}
+                    </p>
                 </div>
 
-                <div className="welcome-banner__body">
-                    {/* Cột trái: Thông tin nhân viên & Nhắc việc thông minh */}
-                    <div className="welcome-banner__left">
-                        <h1 className="welcome-banner__name">{user?.name}</h1>
-                        <p className="welcome-banner__sub">
-                            {expenses.length === 0
-                                ? 'Bắt đầu bằng cách quét hóa đơn chi phí công tác đầu tiên'
-                                : `${expenses.length} hóa đơn kê khai · ${totalAmount.toLocaleString('vi-VN')}đ tổng chi phí`}
-                        </p>
-
-                        {/* Thẻ nhắc việc thông minh (Smart Status Pill) */}
-                        <div className={`welcome-banner__digest welcome-banner__digest--${smartDigest.type}`}>
-                            <DigestIcon size={16} className="welcome-banner__digest-icon" />
-                            <span className="welcome-banner__digest-text">{smartDigest.text}</span>
-                            <Link to={smartDigest.link} className="welcome-banner__digest-link">
-                                {smartDigest.linkText}
-                            </Link>
-                        </div>
-                    </div>
-
-                    {/* Cột phải: Ngữ cảnh Chuyến công tác & Cụm nút thao tác */}
-                    <div className="welcome-banner__right">
-                        {activeTrip && tripStats && (
-                            <div className="welcome-banner__trip-chip">
-                                <div className="welcome-banner__trip-header">
-                                    <div className="welcome-banner__trip-title">
-                                        <Plane size={14} />
-                                        <span>{activeTrip.destination}</span>
-                                    </div>
-                                    <span className="welcome-banner__trip-badge">
-                                        {activeTrip.status === 'ONGOING' ? 'Đang diễn ra' : 'Chuyến gần nhất'}
-                                    </span>
-                                </div>
-                                <div className="welcome-banner__trip-meta">
-                                    <span>
-                                        {new Date(activeTrip.startDate).toLocaleDateString('vi-VN')} – {new Date(activeTrip.endDate).toLocaleDateString('vi-VN')}
-                                    </span>
-                                    <span className="welcome-banner__trip-percent">{tripStats.percent}% hạn mức</span>
-                                </div>
-                                <div className="welcome-banner__trip-bar">
-                                    <div
-                                        className="welcome-banner__trip-progress"
-                                        style={{
-                                            width: `${tripStats.percent}%`,
-                                            backgroundColor: tripStats.percent > 90 ? '#f87171' : '#34d399'
-                                        }}
-                                    />
-                                </div>
-                                <div className="welcome-banner__trip-budget">
-                                    Đã chi: <strong>{tripStats.spent.toLocaleString('vi-VN')}đ</strong> / {tripStats.budget.toLocaleString('vi-VN')}đ
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="welcome-banner__cta-group">
-                            <Link to="/upload" className="btn btn-primary welcome-banner__cta">
-                                <Camera size={16} /> Upload hóa đơn
-                            </Link>
-                            <Link to="/trips" className="btn welcome-banner__cta-sub">
-                                <Plus size={14} /> Chuyến đi
-                            </Link>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* ── 2. Card Ví Web3 Hoàn ứng ── */}
-            <div className={`wallet-card ${!activeWallet ? 'wallet-card--unlinked' : ''}`}>
-                <div className="wallet-card__left">
-                    <div className="wallet-card__icon-wrap">
-                        <Wallet size={18} />
-                    </div>
-                    <div className="wallet-card__info">
-                        <div className="wallet-card__title-row">
-                            <span className="wallet-card__label">Ví hoàn ứng Web3:</span>
-                            {activeWallet ? (
-                                <div className="wallet-card__address-group">
-                                    <span className="wallet-card__address" title={activeWallet}>
-                                        {activeWallet.slice(0, 6)}...{activeWallet.slice(-4)}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className="wallet-card__copy-btn"
-                                        onClick={() => handleCopyAddress(activeWallet)}
-                                        title="Sao chép địa chỉ ví"
-                                    >
-                                        {copied ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                                    </button>
-                                    <span className="wallet-card__network">Linea zkEVM</span>
-                                    <span
-                                        className={`badge ${isRegisteredOnChain === true ? 'badge-success' : isRegisteredOnChain === false ? 'badge-warning' : 'badge-neutral'}`}
-                                        style={{ fontSize: 11, padding: '2px 8px' }}
-                                    >
-                                        {isRegisteredOnChain === true ? 'Đã xác thực On-chain' : isRegisteredOnChain === false ? 'Chờ kích hoạt' : 'Đang đồng bộ...'}
-                                    </span>
-                                </div>
-                            ) : (
-                                <span className="wallet-card__warning-text">
-                                    Chưa liên kết ví cá nhân. Kế toán & Smart Contract cần ví MetaMask của bạn để tự động chuyển tiền hoàn ứng.
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="wallet-card__right">
-                    {activeWallet ? (
-                        <div className="wallet-card__balances">
-                            <div className="wallet-card__balance-block">
-                                <span className="wallet-card__balance-label">Số dư ví hiện có:</span>
-                                <span className="wallet-card__balance-val">
-                                    {walletBalance !== null ? (
-                                        <>{Number(walletBalance).toLocaleString('vi-VN')} <small>vVND</small></>
-                                    ) : (
-                                        <small style={{ color: 'var(--color-text-muted)' }}>Đang đồng bộ...</small>
-                                    )}
-                                </span>
-                            </div>
-                            {activeTrip && (
-                                <div className="wallet-card__balance-block wallet-card__balance-block--divider" title={`Tổng tiền đã hoàn ứng cho chuyến ${activeTrip.destination}`}>
-                                    <span className="wallet-card__balance-label">Hoàn ứng chuyến gần nhất:</span>
-                                    <span className="wallet-card__balance-val wallet-card__balance-val--secondary">
-                                        {(tripStats?.reimbursed || 0).toLocaleString('vi-VN')} <small>đ</small>
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-                    ) : null}
-                    <Link to="/settings" className="wallet-card__action-btn">
-                        {activeWallet ? 'Quản lý ví' : 'Liên kết ví ngay'} <ChevronRight size={14} />
+                <div className="emp-dash__actions">
+                    <Link to="/trips" className="btn btn-secondary">
+                        <Plus size={15} aria-hidden="true" /> Chuyến đi
+                    </Link>
+                    <Link to="/upload" className="btn btn-primary">
+                        <Camera size={15} aria-hidden="true" /> Quét hóa đơn OCR
                     </Link>
                 </div>
             </div>
 
-            {/* ── 3. Thẻ thống kê 4 cột (Tập trung dòng tiền) ── */}
-            <div className="stats-grid">
-                {/* 1. Tổng chi phí */}
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(43,158,158,0.1)', color: '#2b9e9e' }}>
-                        <Wallet size={20} />
+            {/* Actionable Critical Alert (only when rejected receipts or unlinked wallet) */}
+            {rejectedCount > 0 ? (
+                <div className="emp-notice emp-notice--danger">
+                    <div className="emp-notice__left">
+                        <AlertCircle size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
+                        <span>Có {rejectedCount} hóa đơn bị từ chối cần bạn kiểm tra hoặc gửi khiếu nại.</span>
                     </div>
-                    <div className="stat-card__label">Tổng chi phí đã nộp</div>
-                    <div className="stat-card__value">{totalAmount.toLocaleString('vi-VN')}đ</div>
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                        {expenses.length} hóa đơn toàn thời gian
+                    <Link to="/expenses" className="emp-notice__link">
+                        <span>Xem chi tiết</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                    </Link>
+                </div>
+            ) : !activeWallet ? (
+                <div className="emp-notice emp-notice--warning">
+                    <div className="emp-notice__left">
+                        <Wallet size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
+                        <span>Bạn chưa kết nối ví MetaMask cá nhân để nhận tiền hoàn ứng tự động vVND.</span>
+                    </div>
+                    <Link to="/settings" className="emp-notice__link">
+                        <span>Kết nối ví ngay</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                    </Link>
+                </div>
+            ) : null}
+
+            {/* ── Layer 2: 4 Clean KPI Tiles (Web3 Wallet integrated in KPI 4) ── */}
+            <div className="kpi-row">
+                <div className="kpi-tile">
+                    <div>
+                        <div className="kpi-tile__head">
+                            <span className="kpi-tile__label">Tổng chi phí đã nộp</span>
+                            <span className="kpi-tile__icon"><Wallet size={14} aria-hidden="true" /></span>
+                        </div>
+                        <div className="kpi-tile__value tabular-nums">{totalAmount.toLocaleString('vi-VN')}đ</div>
+                    </div>
+                    <div className="kpi-tile__foot">
+                        <span className="tabular-nums">{expenses.length} hóa đơn toàn thời gian</span>
                     </div>
                 </div>
 
-                {/* 2. Đang chờ duyệt */}
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(251,191,36,0.12)', color: '#f59e0b' }}>
-                        <Clock size={20} />
+                <div className="kpi-tile">
+                    <div>
+                        <div className="kpi-tile__head">
+                            <span className="kpi-tile__label">Đang chờ phê duyệt</span>
+                            <span className="kpi-tile__icon"><Clock size={14} aria-hidden="true" /></span>
+                        </div>
+                        <div className="kpi-tile__value kpi-tile__value--warning tabular-nums">
+                            {pendingAmount.toLocaleString('vi-VN')}đ
+                        </div>
                     </div>
-                    <div className="stat-card__label">Đang chờ phê duyệt</div>
-                    <div className="stat-card__value" style={{ color: '#f59e0b' }}>
-                        {pendingAmount.toLocaleString('vi-VN')}đ
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                        {pendingCount} hóa đơn đang xét duyệt
-                    </div>
-                </div>
-
-                {/* 3. Đã hoàn ứng On-Chain */}
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(52,211,153,0.12)', color: '#34d399' }}>
-                        <CheckCircle2 size={20} />
-                    </div>
-                    <div className="stat-card__label">Đã hoàn ứng On-Chain</div>
-                    <div className="stat-card__value" style={{ color: '#10b981' }}>
-                        {reimbursedAmount.toLocaleString('vi-VN')}đ
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                        {reimbursedCount} hóa đơn đã nhận qua Smart Contract
+                    <div className="kpi-tile__foot">
+                        <span className="tabular-nums">{pendingCount} hóa đơn chờ duyệt</span>
                     </div>
                 </div>
 
-                {/* 4. Chuyến công tác */}
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(96,165,250,0.12)', color: '#3b82f6' }}>
-                        <Plane size={20} />
+                <div className="kpi-tile">
+                    <div>
+                        <div className="kpi-tile__head">
+                            <span className="kpi-tile__label">Đã hoàn ứng On-Chain</span>
+                            <span className="kpi-tile__icon"><CheckCircle2 size={14} aria-hidden="true" /></span>
+                        </div>
+                        <div className="kpi-tile__value kpi-tile__value--success tabular-nums">
+                            {reimbursedAmount.toLocaleString('vi-VN')}đ
+                        </div>
                     </div>
-                    <div className="stat-card__label">Chuyến công tác</div>
-                    <div className="stat-card__value">{trips.length}</div>
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                        {activeTrip ? `Điểm đến: ${activeTrip.destination}` : 'Chưa có chuyến mới'}
+                    <div className="kpi-tile__foot">
+                        <span className="tabular-nums">{reimbursedCount} hóa đơn đã giải ngân</span>
+                    </div>
+                </div>
+
+                <div className={`kpi-tile ${!activeWallet ? 'kpi-tile--unlinked' : ''}`}>
+                    <div>
+                        <div className="kpi-tile__head">
+                            <span className="kpi-tile__label">Ví hoàn ứng Web3</span>
+                            {activeWallet ? (
+                                <span className="badge badge-success" style={{ fontSize: 11, padding: '2px 8px' }}>
+                                    Đã kết nối
+                                </span>
+                            ) : (
+                                <span className="badge badge-warning" style={{ fontSize: 11, padding: '2px 8px' }}>
+                                    Chưa kết nối
+                                </span>
+                            )}
+                        </div>
+                        <div className="kpi-tile__value kpi-tile__value--primary tabular-nums">
+                            {activeWallet ? (
+                                walletBalance !== null
+                                    ? `${Number(walletBalance).toLocaleString('vi-VN')} vVND`
+                                    : 'Đang đồng bộ...'
+                            ) : (
+                                <span style={{ fontSize: 15, color: '#92400E' }}>Chưa kết nối ví</span>
+                            )}
+                        </div>
+                    </div>
+                    <div className="kpi-tile__foot">
+                        {activeWallet ? (
+                            <>
+                                <span className="kpi-wallet-addr">
+                                    <span>{activeWallet.slice(0, 6)}...{activeWallet.slice(-4)}</span>
+                                    <button
+                                        type="button"
+                                        className="kpi-wallet-btn"
+                                        onClick={() => handleCopyAddress(activeWallet)}
+                                        title="Sao chép địa chỉ ví"
+                                        aria-label="Sao chép địa chỉ ví"
+                                    >
+                                        {copied ? <Check size={12} color="#059669" /> : <Copy size={12} />}
+                                    </button>
+                                    <a
+                                        href={getAddressUrl(activeWallet)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="kpi-wallet-btn"
+                                        title="Xem ví trên Lineascan"
+                                        aria-label="Xem ví trên Lineascan"
+                                    >
+                                        <ExternalLink size={12} />
+                                    </a>
+                                </span>
+                                <Link to="/settings" className="kpi-wallet-manage">
+                                    Quản lý <ChevronRight size={13} aria-hidden="true" />
+                                </Link>
+                            </>
+                        ) : (
+                            <Link to="/settings" className="kpi-wallet-manage">
+                                Liên kết MetaMask <ChevronRight size={13} aria-hidden="true" />
+                            </Link>
+                        )}
                     </div>
                 </div>
             </div>
 
-            {/* ── 4. Biểu đồ Donut & Bảng Chi phí gần đây ── */}
-            <div style={{ display: 'grid', gridTemplateColumns: expenses.length > 0 ? '340px 1fr' : '1fr', gap: 24, marginTop: 24 }}>
-                {/* Donut Chart: Trạng thái hồ sơ */}
-                {pieData.length > 0 && (
-                    <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-                        <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span>Tình trạng hồ sơ</span>
-                            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-text-muted)' }}>
-                                {expenses.length} đơn
-                            </span>
-                        </h2>
-
-                        <div style={{ position: 'relative', width: '100%', height: 210 }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={pieData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={55}
-                                        outerRadius={80}
-                                        paddingAngle={4}
-                                        dataKey="value"
-                                        strokeWidth={0}
-                                    >
-                                        {pieData.map((entry) => (
-                                            <Cell key={entry.status} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        formatter={(val, name) => [
-                                            `${val} hóa đơn (${Math.round((val / (expenses.length || 1)) * 100)}%)`,
-                                            name
-                                        ]}
-                                        contentStyle={{
-                                            borderRadius: 12,
-                                            border: 'none',
-                                            boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
-                                            fontSize: 12
-                                        }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        </div>
-
-                        {/* Legend trực quan */}
-                        <div className="status-legend-grid">
-                            {Object.entries(STATUS_MAP).map(([key, item]) => {
-                                const count = expenses.filter(e => e.status === key).length;
-                                return (
-                                    <div key={key} className="status-legend-item">
-                                        <span className="status-legend-dot" style={{ backgroundColor: item.color }} />
-                                        <span className="status-legend-label">{item.label}</span>
-                                        <span className="status-legend-count">{count}</span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-
-                {/* Bảng Chi phí gần đây */}
-                <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                        <h2 className="card__title" style={{ margin: 0 }}>Chi phí gần đây</h2>
+            {/* ── Layer 3: Asymmetric 8:4 Split Grid ── */}
+            <div className="emp-dash__grid">
+                {/* Left: Recent Expenses Table */}
+                <div className="card">
+                    <div className="emp-card-head">
+                        <h2>Chi phí gần đây</h2>
                         {expenses.length > 0 && (
-                            <Link to="/expenses" className="dashboard__view-all-link">
-                                Xem tất cả <ArrowRight size={13} />
+                            <Link to="/expenses" className="emp-view-all">
+                                Xem tất cả <ArrowRight size={13} aria-hidden="true" />
                             </Link>
                         )}
                     </div>
 
                     {expenses.length === 0 ? (
                         <div className="empty-state">
-                            <div className="empty-state__icon"><FileText size={48} strokeWidth={1} /></div>
-                            <div className="empty-state__text">Chưa có chi phí nào</div>
+                            <div className="empty-state__icon"><FileText size={44} strokeWidth={1.25} /></div>
+                            <div className="empty-state__text">Chưa có hóa đơn chi phí nào</div>
                             <Link to="/upload" className="btn btn-primary btn-sm" style={{ marginTop: 12 }}>
-                                <Camera size={14} /> Upload hóa đơn đầu tiên
+                                <Camera size={14} aria-hidden="true" /> Quét hóa đơn đầu tiên
                             </Link>
                         </div>
                     ) : (
-                        <div className="table-responsive" style={{ flex: 1 }}>
-                            <table className="data-table" style={{ minWidth: 640 }}>
+                        <div className="table-responsive">
+                            <table className="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Loại hóa đơn</th>
-                                        <th style={{ minWidth: 100, whiteSpace: 'nowrap' }}>Ngày nộp</th>
-                                        <th style={{ minWidth: 100, whiteSpace: 'nowrap' }}>Số tiền</th>
-                                        <th style={{ minWidth: 125, whiteSpace: 'nowrap' }}>Trạng thái</th>
+                                        <th>Danh mục &amp; Cửa hàng</th>
+                                        <th>Ngày nộp</th>
+                                        <th style={{ textAlign: 'right' }}>Số tiền</th>
+                                        <th>Trạng thái</th>
                                         <th>Chuyến công tác</th>
                                         <th style={{ width: 44 }}></th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {expenses.slice(0, 6).map((exp) => {
+                                    {expenses.slice(0, 7).map((exp) => {
                                         const status = STATUS_MAP[exp.status] || STATUS_MAP.PENDING;
                                         return (
                                             <tr key={exp.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedId(exp.id)}>
-                                                <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
-                                                    {getCategoryLabel(exp.invoiceType)}
+                                                <td>
+                                                    <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                                                        {getCategoryLabel(exp.invoiceType)}
+                                                    </div>
+                                                    {exp.storeName && (
+                                                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                                                            {exp.storeName}
+                                                        </div>
+                                                    )}
                                                 </td>
-                                                <td style={{ color: 'var(--color-text-muted)', fontSize: 13, whiteSpace: 'nowrap' }}>
+                                                <td className="tabular-nums" style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
                                                     {new Date(exp.createdAt).toLocaleDateString('vi-VN')}
                                                 </td>
-                                                <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                                                    {exp.amount.toLocaleString('vi-VN')}đ
+                                                <td className="tabular-nums" style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                    {(exp.amount || 0).toLocaleString('vi-VN')}đ
                                                 </td>
                                                 <td style={{ whiteSpace: 'nowrap' }}>
                                                     <span className={`badge ${status.className}`}>{status.label}</span>
                                                 </td>
-                                                <td>{exp.trip?.destination || '—'}</td>
+                                                <td style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                                                    {exp.trip?.destination || '—'}
+                                                </td>
                                                 <td>
                                                     <button
+                                                        type="button"
                                                         className="btn btn-sm btn-secondary"
                                                         onClick={(e) => { e.stopPropagation(); setSelectedId(exp.id); }}
                                                         title="Xem chi tiết"
+                                                        aria-label="Xem chi tiết hóa đơn"
                                                     >
-                                                        <Eye size={14} />
+                                                        <Eye size={14} aria-hidden="true" />
                                                     </button>
                                                 </td>
                                             </tr>
@@ -545,9 +396,121 @@ export default function DashboardPage() {
                         </div>
                     )}
                 </div>
+
+                {/* Right Rail: Active Trip Progress (with trip reimbursement) + Status Donut */}
+                <div className="emp-dash__rail">
+                    {activeTrip && tripStats && (
+                        <div className="card">
+                            <div className="emp-card-head">
+                                <h2>{activeTrip.status === 'ONGOING' ? 'Chuyến đang diễn ra' : 'Chuyến gần nhất'}</h2>
+                                <Link to="/trips" className="emp-view-all">
+                                    Xem ({trips.length}) <ArrowRight size={13} aria-hidden="true" />
+                                </Link>
+                            </div>
+                            <div className="trip-budget-box">
+                                <div className="trip-budget-box__top">
+                                    <div>
+                                        <div className="trip-budget-box__dest">
+                                            <Plane size={15} color="var(--color-primary)" aria-hidden="true" />
+                                            <span>{activeTrip.destination}</span>
+                                        </div>
+                                        <div className="trip-budget-box__dates tabular-nums">
+                                            {new Date(activeTrip.startDate).toLocaleDateString('vi-VN')} – {new Date(activeTrip.endDate).toLocaleDateString('vi-VN')}
+                                        </div>
+                                    </div>
+                                    <span className="badge badge-neutral tabular-nums">{tripStats.percent}%</span>
+                                </div>
+
+                                <div className="trip-progress-track">
+                                    <div
+                                        className="trip-progress-fill"
+                                        style={{
+                                            width: `${tripStats.percent}%`,
+                                            backgroundColor: tripStats.percent > 90 ? '#DC2626' : '#0F766E',
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="trip-budget-box__stats tabular-nums">
+                                    <span>Đã chi: <strong>{tripStats.spent.toLocaleString('vi-VN')}đ</strong></span>
+                                    <span>Hạn mức: {tripStats.budget.toLocaleString('vi-VN')}đ</span>
+                                </div>
+                                <div style={{ fontSize: 12, color: 'var(--color-success)', fontWeight: 600 }} className="tabular-nums">
+                                    Đã hoàn ứng chuyến này: {tripStats.reimbursed.toLocaleString('vi-VN')}đ
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="card">
+                        <div className="emp-card-head">
+                            <h2>Tình trạng hồ sơ</h2>
+                            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }} className="tabular-nums">
+                                {expenses.length} đơn
+                            </span>
+                        </div>
+
+                        {pieData.length === 0 ? (
+                            <div style={{ padding: '24px 0', textAlign: 'center', fontSize: 13, color: 'var(--color-text-muted)' }}>
+                                Chưa có dữ liệu trạng thái
+                            </div>
+                        ) : (
+                            <>
+                                <div style={{ position: 'relative', width: '100%', height: 190 }}>
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={pieData}
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={54}
+                                                outerRadius={78}
+                                                paddingAngle={3}
+                                                dataKey="value"
+                                                strokeWidth={0}
+                                            >
+                                                {pieData.map((entry) => (
+                                                    <Cell key={entry.status} fill={entry.color} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip
+                                                formatter={(val, name) => [
+                                                    `${val} hóa đơn (${Math.round((val / (expenses.length || 1)) * 100)}%)`,
+                                                    name,
+                                                ]}
+                                                contentStyle={{
+                                                    borderRadius: 8,
+                                                    border: '1px solid #E2E8F0',
+                                                    boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                                                    fontSize: 12,
+                                                }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div className="donut-center-metric" aria-hidden="true">
+                                        <span className="donut-center-metric__num tabular-nums">{expenses.length}</span>
+                                        <span className="donut-center-metric__lbl">Hóa đơn</span>
+                                    </div>
+                                </div>
+
+                                <div className="status-legend-grid">
+                                    {Object.entries(STATUS_MAP).map(([key, item]) => {
+                                        const count = expenses.filter(e => e.status === key).length;
+                                        return (
+                                            <div key={key} className="status-legend-item">
+                                                <span className="status-legend-dot" style={{ backgroundColor: item.color }} />
+                                                <span className="status-legend-label">{item.label}</span>
+                                                <span className="status-legend-count tabular-nums">{count}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
             </div>
 
-            {/* Expense Detail Modal */}
             {selectedId && (
                 <ExpenseDetailModal
                     expenseId={selectedId}

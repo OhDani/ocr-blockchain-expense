@@ -513,71 +513,64 @@ export default function ReportsPage() {
             <div className="page-header" style={{ marginBottom: 20 }}>
                 <div>
                     <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <BarChart3 size={24} color="#2b9e9e" /> Báo cáo & Đối soát tài chính
+                        <BarChart3 size={22} color="var(--color-primary)" aria-hidden="true" /> Báo cáo &amp; Đối soát tài chính
                     </h1>
-                    <p style={{ margin: '4px 0 0 0', color: 'var(--color-text-muted)', fontSize: 13 }}>
+                    <p style={{ margin: '4px 0 0 0', color: 'var(--color-text-muted)', fontSize: 13.5 }}>
                         Phân tích chi phí theo phòng ban, đối chiếu định mức và trích xuất dữ liệu kế toán
                     </p>
                 </div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <button
+                        type="button"
                         className="btn btn-primary"
                         onClick={() => setShowPrintModal(true)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
                     >
-                        <Printer size={15} /> In / Xuất báo cáo
+                        <Printer size={15} aria-hidden="true" /> In / Xuất báo cáo
                     </button>
                 </div>
             </div>
 
             {/* ── Filter Toolbar ── */}
-            <div className="card" style={{ padding: '14px 18px', marginBottom: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-                    {/* Department Selector */}
-                    {user?.role === 'ADMIN' ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Building2 size={18} style={{ color: 'var(--color-text-muted)' }} />
-                            <span style={{ fontSize: 13, fontWeight: 600 }}>Phòng ban:</span>
-                            <select
-                                value={selectedDept}
-                                onChange={(e) => handleDeptChange(e.target.value)}
-                                className="form-select"
-                                style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--color-border)', fontSize: 13, minWidth: 200 }}
-                            >
-                                <option value="">Tất cả phòng ban</option>
-                                {departments.map(d => (
-                                    <option key={d.id} value={d.id}>{d.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                    ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Building2 size={18} style={{ color: '#2b9e9e' }} />
-                            <span style={{ fontSize: 13, fontWeight: 600 }}>Phòng ban:</span>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: '#2b9e9e' }}>
-                                {deptData?.departmentName || 'Phòng ban của tôi'}
-                            </span>
-                        </div>
-                    )}
+            <div className="workbench-toolbar">
+                {/* Department Selector */}
+                {user?.role === 'ADMIN' ? (
+                    <div className="workbench-toolbar__group">
+                        <Building2 size={16} style={{ color: 'var(--color-text-muted)' }} aria-hidden="true" />
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>Phòng ban:</span>
+                        <select
+                            value={selectedDept}
+                            onChange={(e) => handleDeptChange(e.target.value)}
+                            className="form-select"
+                            style={{ minWidth: 200 }}
+                        >
+                            <option value="">Tất cả phòng ban</option>
+                            {departments.map(d => (
+                                <option key={d.id} value={d.id}>{d.name}</option>
+                            ))}
+                        </select>
+                    </div>
+                ) : (
+                    <div className="workbench-toolbar__group">
+                        <Building2 size={16} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>Phòng ban:</span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-primary)' }}>
+                            {deptData?.departmentName || 'Phòng ban của tôi'}
+                        </span>
+                    </div>
+                )}
 
-                    {/* Period Filter Buttons */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <Filter size={16} style={{ color: 'var(--color-text-muted)', marginRight: 4 }} />
+                {/* Period Filter Tabs */}
+                <div className="workbench-toolbar__group">
+                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Filter size={13} aria-hidden="true" /> Kỳ:
+                    </span>
+                    <div className="segmented-tabs">
                         {PERIOD_OPTIONS.map((opt) => (
                             <button
                                 key={opt.value}
+                                type="button"
+                                className={`segmented-tab ${period === opt.value ? 'segmented-tab--active' : ''}`}
                                 onClick={() => handlePeriodChange(opt.value)}
-                                style={{
-                                    padding: '5px 12px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: period === opt.value ? 600 : 400,
-                                    border: period === opt.value ? '1px solid var(--color-primary, #2b9e9e)' : '1px solid var(--color-border-light, #e2e8f0)',
-                                    background: period === opt.value ? 'rgba(43,158,158,0.1)' : 'transparent',
-                                    color: period === opt.value ? 'var(--color-primary, #2b9e9e)' : 'var(--color-text-muted)',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.15s ease',
-                                }}
                             >
                                 {opt.label}
                             </button>
@@ -596,44 +589,44 @@ export default function ReportsPage() {
 
             {/* ── Summary Stat Cards ── */}
             {deptData.summary && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
-                    <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
-                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>Nhân sự</div>
-                        <div style={{ fontSize: 24, fontWeight: 700 }}>{deptData.summary.totalUsers}</div>
+                <div className="kpi-row" style={{ marginBottom: 20 }}>
+                    <div className="kpi-tile">
+                        <div className="kpi-tile__label">Nhân sự</div>
+                        <div className="kpi-tile__value tabular-nums">{deptData.summary.totalUsers}</div>
                     </div>
-                    <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
-                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>Hóa đơn đối soát</div>
-                        <div style={{ fontSize: 24, fontWeight: 700 }}>{deptData.summary.totalExpenses}</div>
+                    <div className="kpi-tile">
+                        <div className="kpi-tile__label">Hóa đơn đối soát</div>
+                        <div className="kpi-tile__value tabular-nums">{deptData.summary.totalExpenses}</div>
                     </div>
-                    <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
-                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>Tổng chi phí</div>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#2b9e9e' }}>{formatVND(deptData.summary.totalAmount)}</div>
+                    <div className="kpi-tile">
+                        <div className="kpi-tile__label">Tổng chi phí</div>
+                        <div className="kpi-tile__value tabular-nums" style={{ color: 'var(--color-primary)' }}>{formatVND(deptData.summary.totalAmount)}</div>
                     </div>
-                    <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
-                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 4 }}>Đã hoàn ứng On-chain</div>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{deptData.summary.reimbursed}</div>
+                    <div className="kpi-tile">
+                        <div className="kpi-tile__label">Đã hoàn ứng On-chain</div>
+                        <div className="kpi-tile__value kpi-tile__value--success tabular-nums">{deptData.summary.reimbursed}</div>
                     </div>
                 </div>
             )}
 
             {/* ── Visual Analytics (Monthly + Category) ── */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
                 {/* Monthly Bar Chart */}
                 <div className="card">
                     <h3 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
-                        <TrendingUp size={16} color="#2b9e9e" /> Chi tiêu theo các tháng
+                        <TrendingUp size={16} color="var(--color-primary)" aria-hidden="true" /> Chi tiêu theo các tháng
                     </h3>
                     {(!deptData.byMonth || deptData.byMonth.length === 0) ? (
                         <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 48 }}>Không có dữ liệu trong khoảng thời gian này</p>
                     ) : (
                         <ResponsiveContainer width="100%" height={260}>
                             <BarChart data={deptData.byMonth} barCategoryGap="20%">
-                                <CartesianGrid strokeDasharray="3 3" stroke="rgba(203,213,225,0.25)" vertical={false} />
-                                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: 'rgba(203,213,225,0.3)' }} tickLine={false} />
-                                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false}
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={{ stroke: '#E2E8F0' }} tickLine={false} />
+                                <YAxis width={48} tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false}
                                     tickFormatter={v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : v} />
                                 <Tooltip cursor={false} formatter={(v) => [formatVND(v), 'Tổng chi']} contentStyle={tooltipStyle} />
-                                <Bar dataKey="total" fill="#2b9e9e" radius={[6, 6, 0, 0]} />
+                                <Bar dataKey="total" fill="#0F766E" radius={[6, 6, 0, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     )}
@@ -706,9 +699,10 @@ export default function ReportsPage() {
                             </div>
 
                             <select
+                                className="form-select"
                                 value={empRoleFilter}
                                 onChange={(e) => setEmpRoleFilter(e.target.value)}
-                                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--color-border)', fontSize: 12, background: 'var(--color-bg)' }}
+                                style={{ fontSize: 13 }}
                             >
                                 <option value="">Tất cả chức vụ</option>
                                 <option value="EMPLOYEE">Nhân viên</option>
@@ -717,9 +711,10 @@ export default function ReportsPage() {
                             </select>
 
                             <select
+                                className="form-select"
                                 value={empSortBy}
                                 onChange={(e) => setEmpSortBy(e.target.value)}
-                                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--color-border)', fontSize: 12, background: 'var(--color-bg)' }}
+                                style={{ fontSize: 13 }}
                             >
                                 <option value="amount_desc">Chi phí: Cao nhất</option>
                                 <option value="amount_asc">Chi phí: Thấp nhất</option>
@@ -775,8 +770,7 @@ export default function ReportsPage() {
                     style={{
                         position: 'fixed',
                         inset: 0,
-                        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-                        backdropFilter: 'blur(4px)',
+                        backgroundColor: 'rgba(15, 23, 42, 0.55)',
                         zIndex: 9999,
                         display: 'flex',
                         alignItems: 'center',

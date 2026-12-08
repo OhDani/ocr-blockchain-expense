@@ -1,4 +1,10 @@
 [
-  "vku.udn.vn",
-  "company.vn"
+  {
+    "domain": "vku.udn.vn",
+    "active": true
+  },
+  {
+    "domain": "company.vn",
+    "active": true
+  }
 ]

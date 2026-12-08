@@ -3,11 +3,10 @@
  */
 
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../api/client.js';
 import {
     Link2, Hash, Fuel, Clock, CheckCircle, XCircle,
-    ArrowLeft, ExternalLink, Eye, Copy, Check,
+    ExternalLink, Eye, Copy, Check,
 } from 'lucide-react';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
@@ -15,7 +14,6 @@ import { getTxUrl, getBlockUrl, getBatchesUrl, getTokenTransfersUrl } from '../.
 import { getCategoryLabel } from '../../utils/categoryHelper.js';
 
 export default function AdminBlockchain() {
-    const navigate = useNavigate();
     const [txs, setTxs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState('');
@@ -55,89 +53,76 @@ export default function AdminBlockchain() {
         <div>
             <div className="page-header">
                 <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <button
-                            className="btn btn-sm btn-secondary"
-                            onClick={() => navigate('/')}
-                            title="Quay lại Bảng quản trị"
-                            style={{ padding: '6px 10px' }}
-                        >
-                            <ArrowLeft size={16} />
-                        </button>
-                        <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Link2 size={24} color="#7c6cf0" /> Sổ cái giao dịch Blockchain
-                        </h1>
-                    </div>
-                    <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: '4px 0 0 44px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Link2 size={22} color="var(--color-primary)" aria-hidden="true" /> Sổ cái giao dịch Blockchain
+                    </h1>
+                    <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: '4px 0 0 0', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                         <span>Lịch sử ghi nhận và giải ngân on-chain trên Linea Sepolia L2 · {txs.length} giao dịch</span>
                         <a
                             href={getBatchesUrl()}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: '#2b9e9e', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                            style={{ color: 'var(--color-primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
                         >
-                            <ExternalLink size={12} /> Xem Batches L2 trên Lineascan
+                            <ExternalLink size={12} aria-hidden="true" /> Xem Batches L2 trên Lineascan
                         </a>
                     </p>
                 </div>
             </div>
 
             {/* Thống kê nhanh */}
-            <div className="stats-grid" style={{ marginBottom: 24 }}>
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(43,158,158,0.1)', color: '#2b9e9e' }}>
-                        <Hash size={20} />
+            <div className="kpi-row" style={{ marginBottom: 20 }}>
+                <div className="kpi-tile">
+                    <div className="kpi-tile__head">
+                        <span className="kpi-tile__label">Tổng giao dịch</span>
+                        <span className="kpi-tile__icon"><Hash size={15} aria-hidden="true" /></span>
                     </div>
-                    <div className="stat-card__label">Tổng giao dịch</div>
-                    <div className="stat-card__value">{txs.length}</div>
+                    <div className="kpi-tile__value tabular-nums">{txs.length}</div>
                 </div>
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(52,211,153,0.12)', color: '#10b981' }}>
-                        <CheckCircle size={20} />
+                <div className="kpi-tile">
+                    <div className="kpi-tile__head">
+                        <span className="kpi-tile__label">Thành công</span>
+                        <span className="kpi-tile__icon"><CheckCircle size={15} aria-hidden="true" /></span>
                     </div>
-                    <div className="stat-card__label">Thành công</div>
-                    <div className="stat-card__value">{successCount}</div>
+                    <div className="kpi-tile__value kpi-tile__value--success tabular-nums">{successCount}</div>
                 </div>
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(239,68,68,0.12)', color: '#ef4444' }}>
-                        <XCircle size={20} />
+                <div className="kpi-tile">
+                    <div className="kpi-tile__head">
+                        <span className="kpi-tile__label">Thất bại / Chờ</span>
+                        <span className="kpi-tile__icon"><XCircle size={15} aria-hidden="true" /></span>
                     </div>
-                    <div className="stat-card__label">Thất bại / Chờ</div>
-                    <div className="stat-card__value">{failedCount}</div>
+                    <div className="kpi-tile__value tabular-nums" style={{ color: failedCount > 0 ? 'var(--color-danger)' : 'var(--color-text)' }}>{failedCount}</div>
                 </div>
-                <div className="stat-card">
-                    <div className="stat-card__icon" style={{ background: 'rgba(124,108,240,0.12)', color: '#7c6cf0' }}>
-                        <Fuel size={20} />
+                <div className="kpi-tile">
+                    <div className="kpi-tile__head">
+                        <span className="kpi-tile__label">Tổng Gas sử dụng</span>
+                        <span className="kpi-tile__icon"><Fuel size={15} aria-hidden="true" /></span>
                     </div>
-                    <div className="stat-card__label">Tổng Gas sử dụng</div>
-                    <div className="stat-card__value">{totalGas.toLocaleString('vi-VN')}</div>
+                    <div className="kpi-tile__value tabular-nums">{totalGas.toLocaleString('vi-VN')}</div>
                 </div>
             </div>
 
             {/* Bộ lọc trạng thái */}
-            <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
-                {[
-                    { key: '', label: 'Tất cả' },
-                    { key: 'SUCCESS', label: 'Thành công' },
-                    { key: 'FAILED', label: 'Thất bại' },
-                ].map((f) => (
-                    <button
-                        key={f.key}
-                        onClick={() => { setStatusFilter(f.key); setPage(1); }}
-                        style={{
-                            padding: '6px 12px',
-                            borderRadius: 6,
-                            fontSize: 12,
-                            fontWeight: statusFilter === f.key ? 600 : 400,
-                            border: statusFilter === f.key ? '1px solid var(--color-primary, #2b9e9e)' : '1px solid var(--color-border-light, #e2e8f0)',
-                            background: statusFilter === f.key ? 'rgba(43,158,158,0.1)' : 'rgba(255,255,255,0.6)',
-                            color: statusFilter === f.key ? 'var(--color-primary, #2b9e9e)' : 'var(--color-text-muted)',
-                            cursor: 'pointer',
-                        }}
-                    >
-                        {f.label}
-                    </button>
-                ))}
+            <div className="workbench-toolbar">
+                <div className="segmented-tabs">
+                    {[
+                        { key: '', label: 'Tất cả' },
+                        { key: 'SUCCESS', label: 'Thành công' },
+                        { key: 'FAILED', label: 'Thất bại' },
+                    ].map((f) => (
+                        <button
+                            key={f.key}
+                            type="button"
+                            className={`segmented-tab ${statusFilter === f.key ? 'segmented-tab--active' : ''}`}
+                            onClick={() => { setStatusFilter(f.key); setPage(1); }}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+                <span style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }} className="tabular-nums">
+                    Hiển thị {filteredTxs.length} giao dịch
+                </span>
             </div>
 
             {/* Bảng giao dịch */}

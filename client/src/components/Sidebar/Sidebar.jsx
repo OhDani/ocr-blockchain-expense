@@ -9,9 +9,8 @@ import { getAssetUrl } from '../../api/client.js';
 import {
     LayoutDashboard, Plane, FileText, Camera,
     Building2, ClipboardCheck, BarChart3, LogOut, Settings, Users,
-    PieChart, Bell, Activity, Shield, UserCheck,
+    PieChart, Bell, Activity, Shield, UserCheck, Link2, History,
 } from 'lucide-react';
-import NotificationBell from '../NotificationBell/NotificationBell.jsx';
 import './Sidebar.css';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -27,17 +26,24 @@ export default function Sidebar({ isOpen, onClose }) {
     if (user?.role === 'ADMIN') {
         menuSections = [
             {
-                title: 'Quản trị hệ thống',
+                title: 'Tổng quan & Phê duyệt',
                 items: [
                     { to: '/', icon: Building2, label: 'Bảng quản trị' },
                     { to: '/admin/expenses', icon: ClipboardCheck, label: 'Duyệt chi phí' },
-                    { to: '/admin/users', icon: Users, label: 'Danh sách nhân viên' },
-                    { to: '/admin/departments', icon: BarChart3, label: 'Phòng ban' },
-                    { to: '/reports', icon: PieChart, label: 'Báo cáo' },
+                    { to: '/reports', icon: PieChart, label: 'Báo cáo tài chính' },
                 ]
             },
             {
-                title: 'Hệ thống & Cá nhân',
+                title: 'Giám sát & Tổ chức',
+                items: [
+                    { to: '/admin/users', icon: Users, label: 'Nhân sự' },
+                    { to: '/admin/departments', icon: BarChart3, label: 'Phòng ban' },
+                    { to: '/admin/blockchain', icon: Link2, label: 'Sổ cái Blockchain' },
+                    { to: '/admin/audit-logs', icon: History, label: 'Nhật ký hoạt động' },
+                ]
+            },
+            {
+                title: 'Hệ thống',
                 items: [
                     { to: '/notifications', icon: Bell, label: 'Thông báo' },
                     { to: '/admin/settings', icon: Shield, label: 'Cấu hình hệ thống' },
@@ -52,23 +58,23 @@ export default function Sidebar({ isOpen, onClose }) {
                 items: [
                     { to: '/', icon: LayoutDashboard, label: 'Tổng quan' },
                     { to: '/trips', icon: Plane, label: 'Chuyến công tác' },
-                    { to: '/expenses', icon: FileText, label: 'Chi phí' },
+                    { to: '/expenses', icon: FileText, label: 'Chi phí của tôi' },
                     { to: '/upload', icon: Camera, label: 'Upload hóa đơn' },
                 ]
             },
             {
                 title: 'Quản lý phòng ban',
                 items: [
-                    { to: '/admin/users', icon: Users, label: 'Danh sách nhân viên' },
-                    { to: '/reports', icon: PieChart, label: 'Báo cáo' },
+                    { to: '/admin/users', icon: Users, label: 'Nhân sự phòng ban' },
+                    { to: '/reports', icon: PieChart, label: 'Báo cáo phòng ban' },
                 ]
             },
             {
                 title: 'Cá nhân',
                 items: [
-                    { to: '/activity', icon: Activity, label: 'Lịch sử' },
+                    { to: '/activity', icon: Activity, label: 'Lịch sử hoạt động' },
                     { to: '/notifications', icon: Bell, label: 'Thông báo' },
-                    { to: '/settings', icon: Settings, label: 'Cài đặt' },
+                    { to: '/settings', icon: Settings, label: 'Cài đặt & Ví Web3' },
                 ]
             }
         ];
@@ -80,16 +86,16 @@ export default function Sidebar({ isOpen, onClose }) {
                 items: [
                     { to: '/', icon: LayoutDashboard, label: 'Tổng quan' },
                     { to: '/trips', icon: Plane, label: 'Chuyến công tác' },
-                    { to: '/expenses', icon: FileText, label: 'Chi phí' },
+                    { to: '/expenses', icon: FileText, label: 'Chi phí của tôi' },
                     { to: '/upload', icon: Camera, label: 'Upload hóa đơn' },
                 ]
             },
             {
                 title: 'Cá nhân',
                 items: [
-                    { to: '/activity', icon: Activity, label: 'Lịch sử' },
+                    { to: '/activity', icon: Activity, label: 'Lịch sử hoạt động' },
                     { to: '/notifications', icon: Bell, label: 'Thông báo' },
-                    { to: '/settings', icon: Settings, label: 'Cài đặt' },
+                    { to: '/settings', icon: Settings, label: 'Cài đặt & Ví Web3' },
                 ]
             }
         ];
@@ -124,7 +130,7 @@ export default function Sidebar({ isOpen, onClose }) {
                                     }
                                     onClick={onClose}
                                 >
-                                    <item.icon size={18} className="sidebar__link-icon-svg" />
+                                    <item.icon size={18} strokeWidth={1.75} className="sidebar__link-icon-svg" aria-hidden="true" />
                                     <span>{item.label}</span>
                                 </NavLink>
                             ))}
@@ -138,7 +144,7 @@ export default function Sidebar({ isOpen, onClose }) {
                 <div className="sidebar__user">
                     <div className="sidebar__avatar">
                         {user?.avatarUrl ? (
-                            <img src={getAssetUrl(user.avatarUrl)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                            <img src={getAssetUrl(user.avatarUrl)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '8px' }} />
                         ) : (
                             user?.name?.charAt(0) || '?'
                         )}
@@ -151,9 +157,8 @@ export default function Sidebar({ isOpen, onClose }) {
                         </div>
                     </div>
                 </div>
-                <NotificationBell />
-                <button className="sidebar__logout" onClick={handleLogout} title="Đăng xuất">
-                    <LogOut size={16} />
+                <button className="sidebar__logout" onClick={handleLogout} title="Đăng xuất" aria-label="Đăng xuất">
+                    <LogOut size={16} aria-hidden="true" />
                 </button>
             </div>
         </aside>
