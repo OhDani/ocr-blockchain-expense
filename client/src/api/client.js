@@ -188,7 +188,9 @@ export const adminAPI = {
 
     // Google SSO Domain Whitelist
     domains: () => request('/admin/domains'),
+    domainsConfig: () => request('/admin/domains?all=1'),
     addDomain: (domain) => request('/admin/domains', { method: 'POST', body: JSON.stringify({ domain }) }),
+    toggleDomain: (domain) => request(`/admin/domains/${encodeURIComponent(domain)}`, { method: 'PATCH' }),
     removeDomain: (domain) => request(`/admin/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
 
     users: () => request('/admin/users'),

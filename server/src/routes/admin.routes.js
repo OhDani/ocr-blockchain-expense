@@ -6,7 +6,13 @@ import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { authenticate, requireAdmin, requireManager } from '../middleware/auth.js';
 import { getCompanyPoolBalance, isBlockchainReady, registerEmployeeOnChain, checkEmployeeRegisteredOnChain } from '../services/blockchain/blockchainService.js';
-import { getAllowedDomains, addAllowedDomain, removeAllowedDomain } from '../services/domainService.js';
+import {
+    getAllowedDomains,
+    getDomainConfigs,
+    addAllowedDomain,
+    toggleAllowedDomain,
+    removeAllowedDomain,
+} from '../services/domainService.js';
 import { getCompanyInfo, updateCompanyInfo } from '../services/companyService.js';
 import { normalizeCategory, getCategoryLabel } from '../utils/categoryHelper.js';
 import { classifyRisk, RISK_THRESHOLDS } from '../utils/riskHelper.js';
@@ -1176,8 +1182,9 @@ router.get('/blockchain', requireAdmin, async (req, res, next) => {
  */
 router.get('/domains', requireManager, (req, res) => {
     try {
-        const domains = getAllowedDomains();
-        res.json({ success: true, data: domains });
+        const includeAll = req.query.all === '1';
+        const data = includeAll ? getDomainConfigs() : getAllowedDomains();
+        res.json({ success: true, data });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -1188,20 +1195,53 @@ router.get('/domains', requireManager, (req, res) => {
  */
 router.post('/domains', requireAdmin, async (req, res) => {
     try {
-        const { domain } = req.body;
-        const updated = addAllowedDomain(domain);
+        const cleanDomain = String(req.body?.domain || '').replace(/^@/, '').trim().toLowerCase();
+        const updated = addAllowedDomain(cleanDomain);
 
         try {
             await prisma.auditLog.create({
                 data: {
                     userId: req.user.id,
                     action: 'ADD_DOMAIN_WHITELIST',
-                    details: `Thêm domain @${domain.replace(/^@/, '')} vào danh sách Google SSO`,
+                    entity: 'ALLOWED_DOMAIN',
+                    entityId: cleanDomain,
+                    details: { domain: cleanDomain },
                 },
             });
         } catch {}
 
-        res.json({ success: true, message: `Đã thêm tên miền @${domain.replace(/^@/, '')}`, data: updated });
+        res.json({ success: true, message: `Đã thêm tên miền @${cleanDomain}`, data: updated });
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * PATCH /api/admin/domains/:domain — Bật/tắt trạng thái hoạt động domain Google SSO
+ */
+router.patch('/domains/:domain', requireAdmin, async (req, res) => {
+    try {
+        const cleanDomain = String(req.params.domain || '').replace(/^@/, '').trim().toLowerCase();
+        const updated = toggleAllowedDomain(cleanDomain);
+        const item = updated.find(d => d.domain === cleanDomain);
+
+        try {
+            await prisma.auditLog.create({
+                data: {
+                    userId: req.user.id,
+                    action: 'TOGGLE_DOMAIN_WHITELIST',
+                    entity: 'ALLOWED_DOMAIN',
+                    entityId: cleanDomain,
+                    details: { domain: cleanDomain, active: Boolean(item?.active) },
+                },
+            });
+        } catch {}
+
+        res.json({
+            success: true,
+            message: item?.active ? `Đã bật tên miền @${cleanDomain}` : `Đã tạm tắt tên miền @${cleanDomain}`,
+            data: updated,
+        });
     } catch (err) {
         res.status(400).json({ success: false, error: err.message });
     }
@@ -1212,20 +1252,22 @@ router.post('/domains', requireAdmin, async (req, res) => {
  */
 router.delete('/domains/:domain', requireAdmin, async (req, res) => {
     try {
-        const { domain } = req.params;
-        const updated = removeAllowedDomain(domain);
+        const cleanDomain = String(req.params.domain || '').replace(/^@/, '').trim().toLowerCase();
+        const updated = removeAllowedDomain(cleanDomain);
 
         try {
             await prisma.auditLog.create({
                 data: {
                     userId: req.user.id,
                     action: 'REMOVE_DOMAIN_WHITELIST',
-                    details: `Xóa domain @${domain} khỏi danh sách Google SSO`,
+                    entity: 'ALLOWED_DOMAIN',
+                    entityId: cleanDomain,
+                    details: { domain: cleanDomain },
                 },
             });
         } catch {}
 
-        res.json({ success: true, message: `Đã xóa tên miền @${domain}`, data: updated });
+        res.json({ success: true, message: `Đã xóa tên miền @${cleanDomain}`, data: updated });
     } catch (err) {
         res.status(400).json({ success: false, error: err.message });
     }

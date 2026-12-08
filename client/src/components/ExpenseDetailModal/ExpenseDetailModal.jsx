@@ -3,7 +3,7 @@
  * Đọc data từ các bảng con: OcrResult, PolicyCheck, FraudAnalysis, BlockchainTx, ExpenseReview
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { expenseAPI, API_BASE } from '../../api/client.js';
 import {
     X, ClipboardCheck, Link2, Store, Hash,
@@ -155,6 +155,13 @@ export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'i
     const [copiedField, setCopiedField] = useState(null);
     const [onChainProof, setOnChainProof] = useState(null);
     const [verifyingProof, setVerifyingProof] = useState(false);
+    const modalBodyRef = useRef(null);
+
+    useEffect(() => {
+        if (modalBodyRef.current) {
+            modalBodyRef.current.scrollTop = 0;
+        }
+    }, [activeTab, expenseId]);
 
     const handleCopy = (text, fieldName) => {
         if (!text) return;
@@ -254,6 +261,60 @@ export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'i
                         <div className="empty-state"><div className="empty-state__text">Không tìm thấy chi phí</div></div>
                     ) : (
                         <>
+                            {/* Timeline tiến trình thực tế */}
+                            {(() => {
+                                const fmtShort = (d) => d
+                                    ? new Date(d).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+                                    : null;
+                                const latestDecision = reviews.find((r) => ['APPROVE', 'REJECT', 'RETRY'].includes(r.action));
+                                const isPolicyValid = policy.status === 'VALID' && (fraud.fraudScore || 0) === 0;
+
+                                const approvalStep = expense.status === 'REJECTED'
+                                    ? { state: 'error', title: 'Phê duyệt', sub: 'Đã từ chối', time: fmtShort(latestDecision?.createdAt || expense.updatedAt) }
+                                    : (expense.status === 'APPROVED' || expense.status === 'REIMBURSED')
+                                        ? { state: 'done', title: 'Phê duyệt', sub: latestDecision ? 'Admin đã duyệt' : 'Tự động duyệt', time: fmtShort(latestDecision?.createdAt || expense.createdAt) }
+                                        : { state: 'active', title: 'Phê duyệt', sub: 'Chờ Admin duyệt', time: null };
+
+                                const bcStep = isBlockchainSuccess
+                                    ? { state: 'done', title: 'Hoàn ứng Linea L2', sub: 'Đã chuyển vVND', time: fmtShort(blockchain.createdAt) }
+                                    : isBlockchainFailed
+                                        ? { state: 'error', title: 'Hoàn ứng Linea L2', sub: 'Lỗi giao dịch', time: fmtShort(blockchain.updatedAt || blockchain.createdAt) }
+                                        : expense.status === 'REJECTED'
+                                            ? { state: 'pending', title: 'Hoàn ứng Linea L2', sub: 'Không giải ngân', time: null }
+                                            : { state: 'pending', title: 'Hoàn ứng Linea L2', sub: 'Chờ giải ngân', time: null };
+
+                                const steps = [
+                                    { state: 'done', title: 'Gửi hóa đơn', sub: expense.imageId ? 'Đã quét OCR' : 'Đã nhập đơn', time: fmtShort(expense.createdAt) },
+                                    {
+                                        state: (expense.policyCheck || expense.fraudAnalysis) ? 'done' : 'pending',
+                                        title: 'AI & Quy định',
+                                        sub: (expense.policyCheck || expense.fraudAnalysis)
+                                            ? (isPolicyValid ? 'Hợp lệ' : 'Cần kiểm duyệt')
+                                            : 'Đang kiểm tra',
+                                        time: fmtShort(policy.createdAt || fraud.createdAt || expense.createdAt),
+                                    },
+                                    approvalStep,
+                                    bcStep,
+                                ];
+
+                                return (
+                                    <div className="expense-timeline" aria-label="Tiến trình xử lý hóa đơn">
+                                        {steps.map((st, idx) => (
+                                            <div key={idx} className={`timeline-step timeline-step--${st.state}`}>
+                                                <div className="timeline-step__dot" aria-hidden="true">
+                                                    {st.state === 'done' ? <Check size={13} strokeWidth={2.5} /> : st.state === 'error' ? <X size={13} strokeWidth={2.5} /> : idx + 1}
+                                                </div>
+                                                <div className="timeline-step__body">
+                                                    <div className="timeline-step__title">{st.title}</div>
+                                                    <div className="timeline-step__sub">{st.sub}</div>
+                                                    {st.time && <div className="timeline-step__time">{st.time}</div>}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                );
+                            })()}
+
                             {/* Tabs */}
                             <div className="modal-tabs">
                                 {tabs.map((tab) => (
@@ -268,7 +329,7 @@ export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'i
                             </div>
 
                             {/* Tab content */}
-                            <div className="modal-body">
+                            <div className="modal-body" ref={modalBodyRef}>
                                 {/* ── Tab: Hóa đơn ── */}
                                 {activeTab === 'info' && (
                                     <div className="modal-tab-content">
@@ -490,7 +551,7 @@ export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'i
                                                                     {parsed.source && (
                                                                         <span style={{
                                                                             fontSize: 11, fontWeight: 600,
-                                                                            color: parsed.source === 'AI Gemini' ? '#7c6cf0' : '#b45309',
+                                                                            color: parsed.source === 'AI Gemini' ? 'var(--color-primary)' : '#B45309',
                                                                             textTransform: 'uppercase', letterSpacing: 0.3,
                                                                         }}>
                                                                             {parsed.source}

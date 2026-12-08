@@ -9,16 +9,15 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import {
     Users, Shield, UserCheck, Search, Plus, X, Trash2,
     FileSpreadsheet, Download, UploadCloud, CheckCircle2,
-    AlertCircle, Wallet
 } from 'lucide-react';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import * as XLSX from 'xlsx';
 
 const ROLE_MAP = {
-    ADMIN: { label: 'Quản trị viên', icon: Shield, color: '#ef4444', bg: 'rgba(239,68,68,0.08)' },
-    MANAGER: { label: 'Trưởng phòng', icon: UserCheck, color: '#f59e0b', bg: 'rgba(245,158,11,0.08)' },
-    EMPLOYEE: { label: 'Nhân viên', icon: Users, color: '#60a5fa', bg: 'rgba(96,165,250,0.08)' },
+    ADMIN: { label: 'Quản trị viên', icon: Shield, badgeClass: 'badge-danger', color: '#DC2626' },
+    MANAGER: { label: 'Trưởng phòng', icon: UserCheck, badgeClass: 'badge-warning', color: '#D97706' },
+    EMPLOYEE: { label: 'Nhân viên', icon: Users, badgeClass: 'badge-info', color: '#2563EB' },
 };
 
 export default function AdminUsers() {
@@ -326,42 +325,23 @@ export default function AdminUsers() {
                         </div>
 
                         {/* Tabs chuyển đổi hình thức */}
-                        <div style={{ display: 'flex', borderBottom: '1px solid var(--color-border)', marginBottom: 18 }}>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('single')}
-                                style={{
-                                    padding: '10px 18px',
-                                    border: 'none',
-                                    background: 'none',
-                                    fontWeight: 600,
-                                    fontSize: 13,
-                                    color: activeTab === 'single' ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                                    borderBottom: activeTab === 'single' ? '2px solid var(--color-primary)' : 'none',
-                                    cursor: 'pointer',
-                                }}
-                            >
-                                Thêm 1 nhân viên
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('bulk')}
-                                style={{
-                                    padding: '10px 18px',
-                                    border: 'none',
-                                    background: 'none',
-                                    fontWeight: 600,
-                                    fontSize: 13,
-                                    color: activeTab === 'bulk' ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                                    borderBottom: activeTab === 'bulk' ? '2px solid var(--color-primary)' : 'none',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 6,
-                                }}
-                            >
-                                <FileSpreadsheet size={15} /> Thêm hàng loạt (Excel / Dán)
-                            </button>
+                        <div style={{ padding: '12px 24px 0' }}>
+                            <div className="segmented-tabs">
+                                <button
+                                    type="button"
+                                    className={`segmented-tab ${activeTab === 'single' ? 'segmented-tab--active' : ''}`}
+                                    onClick={() => setActiveTab('single')}
+                                >
+                                    Thêm 1 nhân viên
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`segmented-tab ${activeTab === 'bulk' ? 'segmented-tab--active' : ''}`}
+                                    onClick={() => setActiveTab('bulk')}
+                                >
+                                    <FileSpreadsheet size={14} aria-hidden="true" /> Thêm hàng loạt (Excel / Dán)
+                                </button>
+                            </div>
                         </div>
 
                         <div className="modal-body">
@@ -369,7 +349,7 @@ export default function AdminUsers() {
                             {activeTab === 'single' ? (
                                 <form onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                                     <div className="form-group">
-                                        <label>Họ và tên *</label>
+                                        <label>Họ và tên <span className="required-star">*</span></label>
                                         <input
                                             className="form-input"
                                             required
@@ -381,7 +361,7 @@ export default function AdminUsers() {
 
                                     {/* Email với đuôi Domain chọn lọc */}
                                     <div className="form-group">
-                                        <label>Email công tác *</label>
+                                        <label>Email công tác <span className="required-star">*</span></label>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                             <input
                                                 className="form-input"
@@ -419,7 +399,7 @@ export default function AdminUsers() {
                                     </div>
 
                                     <div className="form-group">
-                                        <label>Mật khẩu khởi tạo *</label>
+                                        <label>Mật khẩu khởi tạo <span className="required-star">*</span></label>
                                         <input
                                             className="form-input"
                                             type="text"
@@ -435,7 +415,7 @@ export default function AdminUsers() {
 
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                                         <div className="form-group">
-                                            <label>Vai trò *</label>
+                                            <label>Vai trò <span className="required-star">*</span></label>
                                             {isAdmin ? (
                                                 <select className="form-input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                                                     <option value="EMPLOYEE">Nhân viên</option>
@@ -565,7 +545,9 @@ export default function AdminUsers() {
                                                                 <td style={{ padding: '6px 10px', fontFamily: 'monospace' }}>{item.email}</td>
                                                                 <td style={{ padding: '6px 10px', textAlign: 'right' }}>
                                                                     {item.status === 'VALID' ? (
-                                                                        <span className="badge badge-success" style={{ fontSize: 10 }}>✓ Hợp lệ</span>
+                                                                        <span className="badge badge-success" style={{ fontSize: 10 }}>
+                                                                            <CheckCircle2 size={11} aria-hidden="true" /> Hợp lệ
+                                                                        </span>
                                                                     ) : (
                                                                         <span className="badge badge-danger" style={{ fontSize: 10 }}>{item.statusMessage}</span>
                                                                     )}
@@ -599,45 +581,49 @@ export default function AdminUsers() {
             )}
 
             {/* ── Thống kê vai trò ── */}
-            <div className="stats-grid" style={{ marginBottom: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
                 {Object.entries(ROLE_MAP).map(([role, info]) => {
                     const Icon = info.icon;
+                    const active = filterRole === role;
                     return (
-                        <div key={role} className="stat-card"
-                            onClick={() => setFilterRole(filterRole === role ? '' : role)}
-                            style={{ cursor: 'pointer', outline: filterRole === role ? `2px solid ${info.color}` : 'none', outlineOffset: -2 }}
+                        <div
+                            key={role}
+                            className="kpi-tile"
+                            onClick={() => setFilterRole(active ? '' : role)}
+                            style={{
+                                cursor: 'pointer',
+                                borderColor: active ? 'var(--color-primary)' : undefined,
+                                background: active ? 'var(--color-primary-bg)' : undefined,
+                            }}
                         >
-                            <div className="stat-card__icon" style={{ background: info.bg, color: info.color }}>
-                                <Icon size={20} />
+                            <div className="kpi-tile__head">
+                                <span className="kpi-tile__label">{info.label}</span>
+                                <span className="kpi-tile__icon" style={{ color: info.color }}><Icon size={15} aria-hidden="true" /></span>
                             </div>
-                            <div className="stat-card__label">{info.label}</div>
-                            <div className="stat-card__value">{roleCounts[role] || 0}</div>
+                            <div className="kpi-tile__value tabular-nums">{roleCounts[role] || 0}</div>
+                            <div className="kpi-tile__foot">{active ? 'Đang lọc theo vai trò này' : 'Nhấn để lọc danh sách'}</div>
                         </div>
                     );
                 })}
             </div>
 
             {/* ── Bộ lọc ── */}
-            <div className="card" style={{ marginBottom: 16, padding: '12px 16px' }}>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
-                        <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-                        <input
-                            type="text"
-                            placeholder="Tìm theo tên hoặc email..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            style={{
-                                width: '100%', padding: '8px 10px 8px 32px', borderRadius: 8,
-                                border: '1px solid var(--color-border)', fontSize: 13,
-                                background: 'var(--color-bg)',
-                            }}
-                        />
-                    </div>
+            <div className="workbench-toolbar">
+                <div className="search-field" style={{ flex: 1, minWidth: 220, maxWidth: 380 }}>
+                    <Search size={15} className="search-field__icon" aria-hidden="true" />
+                    <input
+                        type="text"
+                        className="search-field__input"
+                        placeholder="Tìm theo tên hoặc email..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                    />
+                </div>
+                <div className="workbench-toolbar__group">
                     <select
+                        className="form-select"
                         value={filterRole}
                         onChange={(e) => setFilterRole(e.target.value)}
-                        style={selectStyle}
                     >
                         <option value="">Tất cả vai trò</option>
                         <option value="EMPLOYEE">Nhân viên</option>
@@ -645,21 +631,18 @@ export default function AdminUsers() {
                         <option value="ADMIN">Quản trị viên</option>
                     </select>
                     <select
+                        className="form-select"
                         value={filterDept}
                         onChange={(e) => setFilterDept(e.target.value)}
-                        style={selectStyle}
                     >
                         <option value="">Tất cả phòng ban</option>
                         {departments.map(d => <option key={d} value={d}>{d}</option>)}
                     </select>
                     {(filterRole || filterDept || search) && (
                         <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
                             onClick={() => { setFilterRole(''); setFilterDept(''); setSearch(''); }}
-                            style={{
-                                padding: '6px 12px', borderRadius: 8, border: 'none',
-                                background: 'rgba(239,68,68,0.08)', color: '#ef4444',
-                                cursor: 'pointer', fontSize: 12, fontWeight: 500,
-                            }}
                         >
                             Xóa lọc
                         </button>
@@ -669,18 +652,18 @@ export default function AdminUsers() {
 
             {/* ── Bảng danh sách nhân viên ── */}
             <div className="card">
-                <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <div className="table-responsive">
+                    <table className="data-table">
                         <thead>
-                            <tr style={{ borderBottom: '2px solid var(--color-border)' }}>
-                                <th style={thStyle}>Người dùng</th>
-                                <th style={thStyle}>Email</th>
-                                <th style={thStyle}>Vai trò</th>
-                                <th style={thStyle}>Phòng ban</th>
-                                <th style={thStyle}>Ví Web3</th>
-                                <th style={{ ...thStyle, textAlign: 'center' }}>Hóa đơn</th>
-                                <th style={{ ...thStyle, textAlign: 'center' }}>Chuyến CT</th>
-                                <th style={{ ...thStyle, textAlign: 'center', width: 80 }}></th>
+                            <tr>
+                                <th>Người dùng</th>
+                                <th>Email</th>
+                                <th>Vai trò</th>
+                                <th>Phòng ban</th>
+                                <th>Ví Web3</th>
+                                <th style={{ textAlign: 'center' }}>Hóa đơn</th>
+                                <th style={{ textAlign: 'center' }}>Chuyến CT</th>
+                                <th style={{ textAlign: 'right', width: 90 }}>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -693,72 +676,57 @@ export default function AdminUsers() {
                             ) : paginatedUsers.map((u) => {
                                 const roleInfo = ROLE_MAP[u.role] || ROLE_MAP.EMPLOYEE;
                                 return (
-                                    <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                                        <td style={tdStyle}>
+                                    <tr key={u.id}>
+                                        <td>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                                 <div style={{
-                                                    width: 32, height: 32, borderRadius: '50%',
-                                                    background: 'var(--color-accent-bg)', color: 'var(--color-primary)',
+                                                    width: 32, height: 32, borderRadius: 8,
+                                                    background: 'var(--color-primary-bg)', color: 'var(--color-primary)',
+                                                    border: '1px solid var(--color-primary-bg-solid)',
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                    fontWeight: 700, fontSize: 13, flexShrink: 0,
+                                                    fontWeight: 700, fontSize: 13, flexShrink: 0, overflow: 'hidden',
                                                 }}>
                                                     {u.avatarUrl ? (
-                                                        <img src={getAssetUrl(u.avatarUrl)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                                        <img src={getAssetUrl(u.avatarUrl)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                                     ) : u.name?.charAt(0)}
                                                 </div>
-                                                <span style={{ fontWeight: 500 }}>{u.name}</span>
+                                                <span style={{ fontWeight: 600 }}>{u.name}</span>
                                             </div>
                                         </td>
-                                        <td style={{ ...tdStyle, color: 'var(--color-text-secondary)' }}>{u.email}</td>
-                                        <td style={tdStyle}>
-                                            <span style={{
-                                                background: roleInfo.bg, color: roleInfo.color,
-                                                fontSize: 11, fontWeight: 600, padding: '3px 10px',
-                                                borderRadius: 20, display: 'inline-block',
-                                            }}>
+                                        <td style={{ color: 'var(--color-text-secondary)' }}>{u.email}</td>
+                                        <td>
+                                            <span className={`badge ${roleInfo.badgeClass}`}>
                                                 {roleInfo.label}
                                             </span>
                                         </td>
-                                        <td style={tdStyle}>
+                                        <td>
                                             <span style={{ color: u.department?.name ? 'inherit' : 'var(--color-text-muted)' }}>
                                                 {u.department?.name || '—'}
                                             </span>
                                         </td>
 
-                                        {/* Cột Ví Web3 — Không áp dụng cho Admin vì Admin không nhận hoàn ứng */}
-                                        <td style={tdStyle}>
+                                        <td>
                                             {u.role === 'ADMIN' ? (
-                                                <span className="badge badge-neutral" style={{ fontSize: 11, padding: '3px 8px' }}>
-                                                    Quản trị viên
-                                                </span>
+                                                <span className="badge badge-neutral">Quản trị viên</span>
                                             ) : u.walletAddress ? (
-                                                <span className="badge badge-success" style={{ fontSize: 11, padding: '3px 8px' }}>
-                                                    Đã liên kết
-                                                </span>
+                                                <span className="badge badge-success">Đã kết nối</span>
                                             ) : (
-                                                <span className="badge badge-warning" style={{ fontSize: 11, padding: '3px 8px' }}>
-                                                    Chưa liên kết
-                                                </span>
+                                                <span className="badge badge-warning">Chưa kết nối</span>
                                             )}
                                         </td>
 
-                                        <td style={{ ...tdStyle, textAlign: 'center' }}>{u._count?.expenses || 0}</td>
-                                        <td style={{ ...tdStyle, textAlign: 'center' }}>{u._count?.trips || 0}</td>
+                                        <td className="tabular-nums" style={{ textAlign: 'center' }}>{u._count?.expenses || 0}</td>
+                                        <td className="tabular-nums" style={{ textAlign: 'center' }}>{u._count?.trips || 0}</td>
 
-                                        {/* Cột Hành động (Chỉ giữ nút Xóa nếu không phải tài khoản hiện tại) */}
-                                        <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                        <td style={{ textAlign: 'right' }}>
                                             {u.id !== currentUser?.id && (
                                                 <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-danger"
                                                     onClick={(e) => { e.stopPropagation(); handleDeleteUser(u); }}
                                                     title="Xóa nhân viên"
-                                                    style={{
-                                                        background: 'rgba(239,68,68,0.08)', color: '#ef4444',
-                                                        border: 'none', borderRadius: 6, padding: '5px 8px',
-                                                        cursor: 'pointer', fontSize: 12, display: 'inline-flex',
-                                                        alignItems: 'center', gap: 4,
-                                                    }}
                                                 >
-                                                    <Trash2 size={13} /> Xóa
+                                                    <Trash2 size={13} aria-hidden="true" /> Xóa
                                                 </button>
                                             )}
                                         </td>
@@ -770,7 +738,7 @@ export default function AdminUsers() {
                 </div>
                 <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
                 {filtered.length > 0 && (
-                    <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--color-text-muted)' }}>
+                    <div className="tabular-nums" style={{ padding: '10px 4px 0', fontSize: 12, color: 'var(--color-text-muted)' }}>
                         Hiển thị {filtered.length} / {users.length} nhân viên
                     </div>
                 )}
@@ -778,7 +746,3 @@ export default function AdminUsers() {
         </div>
     );
 }
-
-const thStyle = { padding: '10px 12px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' };
-const tdStyle = { padding: '10px 12px', verticalAlign: 'middle' };
-const selectStyle = { padding: '8px 12px', borderRadius: 8, border: '1px solid var(--color-border)', fontSize: 13, background: 'var(--color-bg)', minWidth: 140 };

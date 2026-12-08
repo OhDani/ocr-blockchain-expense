@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { expenseAPI } from '../../api/client.js';
-import { FileText, Eye, Search, AlertCircle, Trash2, X, Link2 } from 'lucide-react';
+import { FileText, Eye, Search, AlertCircle, Trash2, X, Link2, Loader2 } from 'lucide-react';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -24,8 +24,9 @@ export default function ExpensesPage() {
     const [selectedTab, setSelectedTab] = useState('info');
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
-    const [appealModal, setAppealModal] = useState(null); // { id }
+    const [appealModal, setAppealModal] = useState(null); // { id, invoiceType, amount, destination }
     const [appealText, setAppealText] = useState('');
+    const [appealError, setAppealError] = useState('');
     const [appealLoading, setAppealLoading] = useState(false);
     const [page, setPage] = useState(1);
     const toast = useToast();
@@ -39,17 +40,49 @@ export default function ExpensesPage() {
 
     useEffect(() => { fetchExpenses(); }, []);
 
-    const handleAppeal = async () => {
-        if (!appealText.trim() || !appealModal) return;
+    const openAppealModal = (exp) => {
+        setAppealModal({
+            id: exp.id,
+            invoiceType: exp.invoiceType,
+            amount: exp.amount,
+            destination: exp.trip?.destination || '',
+        });
+        setAppealText('');
+        setAppealError('');
+    };
+
+    const closeAppealModal = () => {
+        if (appealLoading) return;
+        setAppealModal(null);
+        setAppealText('');
+        setAppealError('');
+    };
+
+    const handleAppeal = async (e) => {
+        e.preventDefault();
+        if (!appealModal) return;
+        const cleanNote = appealText.trim();
+        if (!cleanNote) {
+            setAppealError('Vui lòng nhập lý do khiếu nại.');
+            return;
+        }
+        if (cleanNote.length < 5) {
+            setAppealError('Lý do khiếu nại cần ít nhất 5 ký tự để quản trị viên có đủ cơ sở xem xét.');
+            return;
+        }
+        setAppealError('');
         setAppealLoading(true);
         try {
-            await expenseAPI.appeal(appealModal.id, appealText.trim());
+            await expenseAPI.appeal(appealModal.id, cleanNote);
             toast('Khiếu nại đã gửi! Đơn sẽ được xem lại.', 'success');
             setAppealModal(null);
             setAppealText('');
+            setAppealError('');
             fetchExpenses();
         } catch (err) {
-            toast(err.message || 'Gửi khiếu nại thất bại', 'error');
+            const msg = err.message || 'Gửi khiếu nại thất bại';
+            setAppealError(msg);
+            toast(msg, 'error');
         } finally {
             setAppealLoading(false);
         }
@@ -98,52 +131,43 @@ export default function ExpensesPage() {
             </div>
 
             {/* Search & Filter Toolbar */}
-            <div className="card" style={{ padding: '12px 18px', marginBottom: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-                    <div style={{ position: 'relative', flex: 1, minWidth: 260, maxWidth: 420 }}>
-                        <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-                        <input
-                            className="form-input"
-                            placeholder="Tìm kiếm theo loại chi, điểm đến..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            style={{ paddingLeft: 36, paddingRight: search ? 32 : 12, width: '100%', height: 38, borderRadius: 8, fontSize: 13 }}
-                        />
-                        {search && (
-                            <button
-                                onClick={() => setSearch('')}
-                                style={{
-                                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                                    background: 'none', border: 'none', cursor: 'pointer', padding: 2,
-                                    color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center'
-                                }}
-                                title="Xóa tìm kiếm"
-                            >
-                                <X size={14} />
-                            </button>
-                        )}
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        {['', 'PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED'].map((f) => (
-                            <button
-                                key={f}
-                                onClick={() => setStatusFilter(f)}
-                                style={{
-                                    padding: '6px 12px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: statusFilter === f ? 600 : 400,
-                                    border: statusFilter === f ? '1px solid var(--color-primary, #2b9e9e)' : '1px solid var(--color-border-light, #e2e8f0)',
-                                    background: statusFilter === f ? 'rgba(43,158,158,0.1)' : 'transparent',
-                                    color: statusFilter === f ? 'var(--color-primary, #2b9e9e)' : 'var(--color-text-muted)',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.15s ease',
-                                }}
-                            >
-                                {f === '' ? 'Tất cả' : STATUS_MAP[f]?.label}
-                            </button>
-                        ))}
-                    </div>
+            <div className="workbench-toolbar">
+                <div className="search-field" style={{ flex: 1, minWidth: 240, maxWidth: 420 }}>
+                    <Search size={15} className="search-field__icon" aria-hidden="true" />
+                    <input
+                        className="search-field__input"
+                        placeholder="Tìm kiếm theo loại chi, điểm đến..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        style={{ paddingRight: search ? 32 : 12 }}
+                    />
+                    {search && (
+                        <button
+                            type="button"
+                            onClick={() => setSearch('')}
+                            style={{
+                                position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                                background: 'none', border: 'none', cursor: 'pointer', padding: 2,
+                                color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center',
+                            }}
+                            title="Xóa tìm kiếm"
+                            aria-label="Xóa tìm kiếm"
+                        >
+                            <X size={14} aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+                <div className="segmented-tabs">
+                    {['', 'PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED'].map((f) => (
+                        <button
+                            key={f}
+                            type="button"
+                            className={`segmented-tab ${statusFilter === f ? 'segmented-tab--active' : ''}`}
+                            onClick={() => setStatusFilter(f)}
+                        >
+                            {f === '' ? 'Tất cả' : STATUS_MAP[f]?.label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -239,12 +263,14 @@ export default function ExpensesPage() {
                                                     )}
                                                     {exp.status === 'REJECTED' && !exp.appealNote && (
                                                         <button
+                                                            type="button"
                                                             className="btn btn-sm"
                                                             style={{ padding: '6px 10px', background: 'var(--color-warning)', color: 'white', border: 'none' }}
-                                                            onClick={() => setAppealModal({ id: exp.id })}
-                                                            title="Khiếu nại"
+                                                            onClick={() => openAppealModal(exp)}
+                                                            title="Khiếu nại chi phí"
+                                                            aria-label="Khiếu nại chi phí"
                                                         >
-                                                            <AlertCircle size={14} />
+                                                            <AlertCircle size={14} aria-hidden="true" />
                                                         </button>
                                                     )}
                                                 </div>
@@ -269,31 +295,109 @@ export default function ExpensesPage() {
             )}
             {/* Appeal Modal */}
             {appealModal && (
-                <div className="modal-overlay" onClick={() => setAppealModal(null)}>
-                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+                <div className="modal-overlay" onClick={closeAppealModal}>
+                    <div
+                        className="modal-content"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="appeal-modal-title"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: 480 }}
+                    >
                         <div className="modal-header">
-                            <h2 className="modal-header__title">Khiếu nại chi phí</h2>
-                            <button className="modal-close" onClick={() => setAppealModal(null)}>×</button>
+                            <h2 id="appeal-modal-title" className="modal-header__title">Khiếu nại chi phí</h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={closeAppealModal}
+                                disabled={appealLoading}
+                                aria-label="Đóng hộp thoại"
+                            >
+                                <X size={18} aria-hidden="true" />
+                            </button>
                         </div>
-                        <div className="modal-body">
-                            <p style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 12 }}>
-                                Nhập lý do khiếu nại. Đơn sẽ được chuyển về <strong>Chờ duyệt</strong> để admin xem lại.
+                        <form className="modal-body" onSubmit={handleAppeal} noValidate>
+                            <div
+                                style={{
+                                    padding: '10px 12px',
+                                    borderRadius: 'var(--radius-sm)',
+                                    background: 'var(--color-bg)',
+                                    border: '1px solid var(--color-border)',
+                                    marginBottom: 14,
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    gap: 12,
+                                    fontSize: 13,
+                                }}
+                            >
+                                <span style={{ color: 'var(--color-text-secondary)' }}>
+                                    <strong>{getCategoryLabel(appealModal.invoiceType)}</strong>
+                                    {appealModal.destination ? ` · ${appealModal.destination}` : ''}
+                                </span>
+                                <strong className="tabular-nums" style={{ color: 'var(--color-text)', whiteSpace: 'nowrap' }}>
+                                    {(appealModal.amount || 0).toLocaleString('vi-VN')}đ
+                                </strong>
+                            </div>
+
+                            <p style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 14, lineHeight: 1.5 }}>
+                                Đơn sẽ được chuyển lại trạng thái <strong>Chờ duyệt</strong> để quản trị viên xem xét lại.
                             </p>
-                            <textarea
-                                className="form-input"
-                                placeholder="VD: Số tiền đã được trưởng phòng phê duyệt trước"
-                                value={appealText}
-                                onChange={(e) => setAppealText(e.target.value)}
-                                rows={3}
-                                style={{ resize: 'vertical', marginBottom: 16 }}
-                            />
-                            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                                <button className="btn btn-secondary" onClick={() => setAppealModal(null)}>Hủy</button>
-                                <button className="btn btn-primary" onClick={handleAppeal} disabled={!appealText.trim() || appealLoading}>
-                                    {appealLoading ? 'Đang gửi...' : 'Gửi khiếu nại'}
+
+                            <div className="form-group" style={{ marginBottom: 16 }}>
+                                <label htmlFor="appeal-reason">
+                                    Lý do khiếu nại <span className="required-star">*</span>
+                                </label>
+                                <textarea
+                                    id="appeal-reason"
+                                    className="form-input"
+                                    placeholder="Ví dụ: Số tiền đã được trưởng phòng phê duyệt trước khi đi công tác..."
+                                    value={appealText}
+                                    onChange={(e) => {
+                                        setAppealText(e.target.value);
+                                        if (appealError) setAppealError('');
+                                    }}
+                                    rows={3}
+                                    maxLength={500}
+                                    required
+                                    autoFocus
+                                    style={{ resize: 'vertical' }}
+                                />
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, gap: 8 }}>
+                                    <span style={{ fontSize: 12, color: 'var(--color-danger)' }}>
+                                        {appealError || ''}
+                                    </span>
+                                    <span className="tabular-nums" style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginLeft: 'auto' }}>
+                                        {appealText.trim().length}/500
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={closeAppealModal}
+                                    disabled={appealLoading}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary"
+                                    disabled={!appealText.trim() || appealLoading}
+                                >
+                                    {appealLoading ? (
+                                        <>
+                                            <Loader2 size={14} className="spin" aria-hidden="true" />
+                                            <span>Đang gửi...</span>
+                                        </>
+                                    ) : (
+                                        'Gửi khiếu nại'
+                                    )}
                                 </button>
                             </div>
-                        </div>
+                        </form>
                     </div>
                 </div>
             )}

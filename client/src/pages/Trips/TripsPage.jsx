@@ -2,11 +2,11 @@
  * TripsPage.jsx — Danh sách chuyến công tác (với detail modal + kế hoạch)
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { tripAPI, adminAPI } from '../../api/client.js';
 import {
     Plane, Plus, X, MapPin, Eye, Calendar, Target, CreditCard, FileText, Filter,
-    Clock, Trash2, Edit2, AlertTriangle, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
+    Clock, Trash2, Edit2, AlertTriangle, Loader2, Handshake, Car, Hotel, UtensilsCrossed, Compass, ClipboardList,
     CheckCircle2, Circle, DollarSign,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -62,6 +62,13 @@ export default function TripsPage() {
     const [monthFilter, setMonthFilter] = useState('');
     const [yearFilter, setYearFilter] = useState('');
     const [detailTab, setDetailTab] = useState('info');
+    const detailBodyRef = useRef(null);
+
+    useEffect(() => {
+        if (detailBodyRef.current) {
+            detailBodyRef.current.scrollTop = 0;
+        }
+    }, [detailTab, selectedTrip]);
     const toast = useToast();
     const { user: currentUser } = useAuth();
     const isManager = currentUser?.role === 'MANAGER';
@@ -83,6 +90,7 @@ export default function TripsPage() {
         startDate: '', endDate: '', budget: '', status: 'PLANNED',
     });
     const [savingEdit, setSavingEdit] = useState(false);
+    const [creatingTrip, setCreatingTrip] = useState(false);
     const [deletingTripId, setDeletingTripId] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
 
@@ -130,6 +138,7 @@ export default function TripsPage() {
             toast('Ngày về không được trước ngày đi', 'error');
             return;
         }
+        setCreatingTrip(true);
         try {
             const payload = { ...form };
             // Manager gửi userId nếu chọn nhân viên
@@ -141,6 +150,8 @@ export default function TripsPage() {
             fetchTrips();
         } catch (err) {
             toast(err.message, 'error');
+        } finally {
+            setCreatingTrip(false);
         }
     };
 
@@ -331,9 +342,11 @@ export default function TripsPage() {
 
             <div className="page-header">
                 <h1>Chuyến công tác</h1>
-                <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
-                    {showForm ? <><X size={14} /> Đóng</> : <><Plus size={14} /> Tạo mới</>}
-                </button>
+                {!showForm && (
+                    <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
+                        <Plus size={14} aria-hidden="true" /> Tạo mới
+                    </button>
+                )}
             </div>
 
             {/* Form tạo mới */}
@@ -341,7 +354,7 @@ export default function TripsPage() {
                 <div className="card" style={{ marginBottom: 24 }}>
                     <form onSubmit={handleCreate} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                         <div className="form-group">
-                            <label>Điểm đến *</label>
+                            <label>Điểm đến <span className="required-star">*</span></label>
                             <input className="form-input" placeholder="Nhập hoặc chọn điểm đến" value={form.destination}
                                 onChange={(e) => setForm({ ...form, destination: e.target.value })} required
                                 list="dest-suggestions" />
@@ -369,26 +382,43 @@ export default function TripsPage() {
                             </div>
                         )}
                         <div className="form-group">
-                            <label>Ngày đi *</label>
+                            <label>Ngày đi <span className="required-star">*</span></label>
                             <input className="form-input" type="date" value={form.startDate}
                                 onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
                         </div>
                         <div className="form-group">
-                            <label>Ngày về *</label>
+                            <label>Ngày về <span className="required-star">*</span></label>
                             <input className="form-input" type="date" value={form.endDate}
                                 onChange={(e) => setForm({ ...form, endDate: e.target.value })} required />
                         </div>
                         <div className="form-group">
-                            <label>Ngân sách (VNĐ) *</label>
-                            <input className="form-input" placeholder="5.000.000"
+                            <label>Ngân sách (VNĐ) <span className="required-star">*</span></label>
+                            <input className="form-input tabular-nums" placeholder="5.000.000"
                                 value={form.budget ? formatNumber(form.budget) : ''}
                                 onChange={(e) => {
                                     const raw = e.target.value.replace(/\D/g, '');
                                     setForm({ ...form, budget: raw });
                                 }} required />
                         </div>
-                        <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                            <button className="btn btn-primary" type="submit" style={{ marginTop: 'auto' }}>Tạo chuyến</button>
+                        <div style={{
+                            gridColumn: '1 / -1',
+                            display: 'flex',
+                            justifyContent: 'flex-end',
+                            alignItems: 'center',
+                            gap: 10,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--color-border-light)',
+                        }}>
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => setShowForm(false)}
+                            >
+                                Hủy
+                            </button>
+                            <button className="btn btn-primary" type="submit" disabled={creatingTrip}>
+                                {creatingTrip ? <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang tạo...</> : <><Plus size={14} aria-hidden="true" /> Tạo chuyến</>}
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -398,144 +428,153 @@ export default function TripsPage() {
             {trips.length === 0 ? (
                 <div className="card">
                     <div className="empty-state">
-                        <div className="empty-state__icon"><Plane size={48} strokeWidth={1} /></div>
+                        <div className="empty-state__icon"><Plane size={48} strokeWidth={1.25} /></div>
                         <div className="empty-state__text">Chưa có chuyến công tác nào</div>
                     </div>
                 </div>
             ) : (
-                <div className="card">
+                <>
                     {/* Filter bar */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-                        <Filter size={14} style={{ color: 'var(--color-text-muted)' }} />
-                        <select className="form-input" value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            style={{ width: 'auto', minWidth: 150, padding: '6px 10px', fontSize: 13 }}
-                        >
-                            <option value="">Tất cả trạng thái</option>
-                            {Object.entries(TRIP_STATUS).map(([key, val]) => (
-                                <option key={key} value={key}>{val.label}</option>
-                            ))}
-                        </select>
-                        <select className="form-input" value={monthFilter}
-                            onChange={(e) => setMonthFilter(e.target.value)}
-                            style={{ width: 'auto', minWidth: 120, padding: '6px 10px', fontSize: 13 }}
-                        >
-                            <option value="">Tất cả tháng</option>
-                            {Array.from({ length: 12 }, (_, i) => (
-                                <option key={i + 1} value={String(i + 1)}>Tháng {i + 1}</option>
-                            ))}
-                        </select>
-                        <select className="form-input" value={yearFilter}
-                            onChange={(e) => setYearFilter(e.target.value)}
-                            style={{ width: 'auto', minWidth: 100, padding: '6px 10px', fontSize: 13 }}
-                        >
-                            <option value="">Tất cả năm</option>
-                            {[...new Set(trips.map(t => new Date(t.startDate).getFullYear()))].sort((a, b) => b - a).map(y => (
-                                <option key={y} value={String(y)}>{y}</option>
-                            ))}
-                        </select>
-                        {['ADMIN', 'MANAGER'].includes(currentUser?.role) && (
-                            <select className="form-input" value={deptFilter}
-                                onChange={(e) => setDeptFilter(e.target.value)}
-                                style={{ width: 'auto', minWidth: 180, padding: '6px 10px', fontSize: 13 }}
+                    <div className="workbench-toolbar">
+                        <div className="workbench-toolbar__group">
+                            <span style={{ fontSize: 12, color: 'var(--color-text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Filter size={13} aria-hidden="true" /> Lọc:
+                            </span>
+                            <select className="form-select" value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                style={{ width: 'auto', minWidth: 150, padding: '6px 10px', fontSize: 13 }}
                             >
-                                <option value="">Tất cả phòng ban</option>
-                                {[...new Set(trips.map(t => t.user?.department?.name).filter(Boolean))].map(d => (
-                                    <option key={d} value={d}>{d}</option>
+                                <option value="">Tất cả trạng thái</option>
+                                {Object.entries(TRIP_STATUS).map(([key, val]) => (
+                                    <option key={key} value={key}>{val.label}</option>
                                 ))}
                             </select>
-                        )}
+                            <select className="form-select" value={monthFilter}
+                                onChange={(e) => setMonthFilter(e.target.value)}
+                                style={{ width: 'auto', minWidth: 120, padding: '6px 10px', fontSize: 13 }}
+                            >
+                                <option value="">Tất cả tháng</option>
+                                {Array.from({ length: 12 }, (_, i) => (
+                                    <option key={i + 1} value={String(i + 1)}>Tháng {i + 1}</option>
+                                ))}
+                            </select>
+                            <select className="form-select" value={yearFilter}
+                                onChange={(e) => setYearFilter(e.target.value)}
+                                style={{ width: 'auto', minWidth: 100, padding: '6px 10px', fontSize: 13 }}
+                            >
+                                <option value="">Tất cả năm</option>
+                                {[...new Set(trips.map(t => new Date(t.startDate).getFullYear()))].sort((a, b) => b - a).map(y => (
+                                    <option key={y} value={String(y)}>{y}</option>
+                                ))}
+                            </select>
+                            {['ADMIN', 'MANAGER'].includes(currentUser?.role) && (
+                                <select className="form-select" value={deptFilter}
+                                    onChange={(e) => setDeptFilter(e.target.value)}
+                                    style={{ width: 'auto', minWidth: 170, padding: '6px 10px', fontSize: 13 }}
+                                >
+                                    <option value="">Tất cả phòng ban</option>
+                                    {[...new Set(trips.map(t => t.user?.department?.name).filter(Boolean))].map(d => (
+                                        <option key={d} value={d}>{d}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+                        <span style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }} className="tabular-nums">
+                            {trips.length} chuyến công tác
+                        </span>
                     </div>
-                    <table className="data-table">
-                        <thead>
-                            <tr>
-                                <th>Điểm đến</th>
-                                <th>Người tạo</th>
-                                <th>Ngày</th>
-                                <th>Ngân sách</th>
-                                <th>Chi phí</th>
-                                <th>Trạng thái</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {trips.filter(t => {
-                                if (deptFilter && t.user?.department?.name !== deptFilter) return false;
-                                if (statusFilter && t.status !== statusFilter) return false;
-                                if (monthFilter && (new Date(t.startDate).getMonth() + 1) !== Number(monthFilter)) return false;
-                                if (yearFilter && new Date(t.startDate).getFullYear() !== Number(yearFilter)) return false;
-                                return true;
-                            }).map((t) => {
-                                const status = TRIP_STATUS[t.status] || TRIP_STATUS.PLANNED;
-                                const totalExpenses = t.expenses?.reduce((sum, e) => sum + e.amount, 0) || 0;
-                                const hasExpenses = (t.expenses?.length || 0) > 0;
-                                const canManage = canManageTripRecord(t);
-                                return (
-                                    <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => viewTripDetail(t.id)}>
-                                        <td style={{ fontWeight: 600 }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                <MapPin size={14} style={{ color: 'var(--color-text-muted)' }} />
-                                                {t.destination}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div style={{ fontWeight: 500 }}>{t.user?.name || '—'}</div>
-                                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{t.user?.department?.name || ''}</div>
-                                        </td>
-                                        <td style={{ color: 'var(--color-text-muted)' }}>
-                                            {new Date(t.startDate).toLocaleDateString('vi-VN')} → {new Date(t.endDate).toLocaleDateString('vi-VN')}
-                                        </td>
-                                        <td>{t.budget.toLocaleString('vi-VN')}đ</td>
-                                        <td>{totalExpenses.toLocaleString('vi-VN')}đ</td>
-                                        <td><span className={`badge ${status.className}`}>{status.label}</span></td>
-                                        <td>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm btn-secondary"
-                                                    onClick={() => viewTripDetail(t.id)}
-                                                    title="Xem chi tiết"
-                                                >
-                                                    <Eye size={14} />
-                                                </button>
-                                                {canManage && (
-                                                    <>
+
+                    <div className="card">
+                        <div className="table-responsive">
+                            <table className="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Điểm đến</th>
+                                        <th>Người tạo</th>
+                                        <th>Thời gian</th>
+                                        <th style={{ textAlign: 'right' }}>Ngân sách</th>
+                                        <th style={{ textAlign: 'right' }}>Đã chi</th>
+                                        <th>Trạng thái</th>
+                                        <th style={{ textAlign: 'right' }}>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {trips.filter(t => {
+                                        if (deptFilter && t.user?.department?.name !== deptFilter) return false;
+                                        if (statusFilter && t.status !== statusFilter) return false;
+                                        if (monthFilter && (new Date(t.startDate).getMonth() + 1) !== Number(monthFilter)) return false;
+                                        if (yearFilter && new Date(t.startDate).getFullYear() !== Number(yearFilter)) return false;
+                                        return true;
+                                    }).map((t) => {
+                                        const status = TRIP_STATUS[t.status] || TRIP_STATUS.PLANNED;
+                                        const totalExpenses = t.expenses?.reduce((sum, e) => sum + e.amount, 0) || 0;
+                                        const hasExpenses = (t.expenses?.length || 0) > 0;
+                                        const canManage = canManageTripRecord(t);
+                                        return (
+                                            <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => viewTripDetail(t.id)}>
+                                                <td style={{ fontWeight: 600 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                        <MapPin size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+                                                        <span>{t.destination}</span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div style={{ fontWeight: 500 }}>{t.user?.name || '—'}</div>
+                                                    <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>{t.user?.department?.name || ''}</div>
+                                                </td>
+                                                <td className="tabular-nums" style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                                                    {new Date(t.startDate).toLocaleDateString('vi-VN')} - {new Date(t.endDate).toLocaleDateString('vi-VN')}
+                                                </td>
+                                                <td className="tabular-nums" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{t.budget.toLocaleString('vi-VN')}đ</td>
+                                                <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{totalExpenses.toLocaleString('vi-VN')}đ</td>
+                                                <td><span className={`badge ${status.className}`}>{status.label}</span></td>
+                                                <td>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
                                                         <button
                                                             type="button"
                                                             className="btn btn-sm btn-secondary"
-                                                            onClick={() => openEditModal(t)}
-                                                            title="Sửa chuyến công tác"
+                                                            onClick={() => viewTripDetail(t.id)}
+                                                            title="Xem chi tiết"
                                                         >
-                                                            <Edit2 size={14} />
+                                                            <Eye size={14} />
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm"
-                                                            onClick={() => openDeleteModal(t)}
-                                                            disabled={hasExpenses || deletingTripId === t.id}
-                                                            title={hasExpenses
-                                                                ? `Không thể xóa vì đã có ${t.expenses.length} hóa đơn được tải lên`
-                                                                : 'Xóa chuyến công tác'}
-                                                            style={{
-                                                                background: hasExpenses ? 'rgba(148,163,184,0.12)' : 'rgba(239,68,68,0.1)',
-                                                                color: hasExpenses ? 'var(--color-text-muted)' : '#ef4444',
-                                                                border: '1px solid transparent',
-                                                                cursor: hasExpenses ? 'not-allowed' : 'pointer',
-                                                                opacity: hasExpenses ? 0.55 : 1,
-                                                            }}
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                                                        {canManage && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-secondary"
+                                                                    onClick={() => openEditModal(t)}
+                                                                    title="Sửa chuyến công tác"
+                                                                >
+                                                                    <Edit2 size={14} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-danger"
+                                                                    onClick={() => openDeleteModal(t)}
+                                                                    disabled={hasExpenses || deletingTripId === t.id}
+                                                                    title={hasExpenses
+                                                                        ? `Không thể xóa vì đã có ${t.expenses.length} hóa đơn được tải lên`
+                                                                        : 'Xóa chuyến công tác'}
+                                                                    style={{
+                                                                        opacity: hasExpenses ? 0.45 : 1,
+                                                                        cursor: hasExpenses ? 'not-allowed' : 'pointer',
+                                                                    }}
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </>
             )}
 
             {/* ════════════ Trip Detail Modal ════════════ */}
@@ -569,7 +608,7 @@ export default function TripsPage() {
                         {detailLoading ? (
                             <div className="loading-center" style={{ minHeight: 200 }}><div className="spinner" /></div>
                         ) : tripDetail && (
-                            <div className="modal-body">
+                            <div className="modal-body" ref={detailBodyRef}>
                                 {/* ── Tab: Thông tin ── */}
                                 {detailTab === 'info' && (
                                     <div className="detail-grid">
@@ -885,8 +924,8 @@ export default function TripsPage() {
                                                             transition: 'width 0.3s',
                                                         }} />
                                                     </div>
-                                                    <div style={{ fontSize: 11, color: overBudget ? '#ef4444' : 'var(--color-text-muted)', marginTop: 4 }}>
-                                                        {overBudget ? `⚠️ Vượt ${(totalSpent - tripDetail.budget).toLocaleString('vi-VN')}đ` : `${pct.toFixed(0)}% ngân sách`}
+                                                    <div style={{ fontSize: 11, color: overBudget ? '#DC2626' : 'var(--color-text-muted)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                        {overBudget ? <><AlertTriangle size={12} aria-hidden="true" /> Vượt {(totalSpent - tripDetail.budget).toLocaleString('vi-VN')}đ</> : `${pct.toFixed(0)}% ngân sách`}
                                                     </div>
                                                 </div>
                                             );
@@ -904,8 +943,8 @@ export default function TripsPage() {
                                                                 background: 'rgba(238,242,247,0.5)',
                                                                 cursor: 'pointer', transition: 'background 0.2s',
                                                             }}
-                                                            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(124,108,240,0.06)'}
-                                                            onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(238,242,247,0.5)'}
+                                                            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-bg-hover)'}
+                                                            onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-bg)'}
                                                         >
                                                             <div>
                                                                 <div style={{ fontWeight: 500, fontSize: 14 }}>{getCategoryLabel(exp.invoiceType)}</div>
@@ -947,7 +986,7 @@ export default function TripsPage() {
                         <form onSubmit={handleUpdateTrip} className="modal-body">
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                                 <div className="form-group">
-                                    <label>Điểm đến *</label>
+                                    <label>Điểm đến <span className="required-star">*</span></label>
                                     <input
                                         className="form-input"
                                         placeholder="Nhập hoặc chọn điểm đến"
@@ -976,7 +1015,7 @@ export default function TripsPage() {
                                     />
                                 </div>
                                 <div className="form-group">
-                                    <label>Ngày đi *</label>
+                                    <label>Ngày đi <span className="required-star">*</span></label>
                                     <input
                                         className="form-input"
                                         type="date"
@@ -986,7 +1025,7 @@ export default function TripsPage() {
                                     />
                                 </div>
                                 <div className="form-group">
-                                    <label>Ngày về *</label>
+                                    <label>Ngày về <span className="required-star">*</span></label>
                                     <input
                                         className="form-input"
                                         type="date"
@@ -996,7 +1035,7 @@ export default function TripsPage() {
                                     />
                                 </div>
                                 <div className="form-group">
-                                    <label>Ngân sách (VNĐ) *</label>
+                                    <label>Ngân sách (VNĐ) <span className="required-star">*</span></label>
                                     <input
                                         className="form-input"
                                         placeholder="5.000.000"
@@ -1032,7 +1071,7 @@ export default function TripsPage() {
                                     Hủy
                                 </button>
                                 <button type="submit" className="btn btn-primary" disabled={savingEdit}>
-                                    {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                                    {savingEdit ? <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang lưu...</> : 'Lưu thay đổi'}
                                 </button>
                             </div>
                         </form>

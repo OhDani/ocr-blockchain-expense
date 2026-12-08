@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react';
 import { adminAPI } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Settings, Users, Shield, History, Plus, Save, Trash2, ShieldAlert, Globe, ShieldCheck, Building2, Pencil, X, AlertTriangle } from 'lucide-react';
+import { Users, Shield, Plus, Save, Trash2, Globe, ShieldCheck, Building2, Pencil, X, CheckCircle2, Loader2, AlertTriangle, Power } from 'lucide-react';
 import './AdminSettings.css';
 
 const formatNumber = (val) => {
@@ -21,26 +21,29 @@ export default function AdminSettings() {
     return (
         <div>
             <div className="page-header">
-                <h1>Cấu hình hệ thống</h1>
-                <p style={{ color: 'var(--color-text-muted)', fontSize: 14 }}>Quản lý hạn mức chi tiêu, phòng ban và nhật ký hệ thống</p>
+                <div>
+                    <h1>Cấu hình hệ thống</h1>
+                    <p style={{ color: 'var(--color-text-muted)', fontSize: 13.5, marginTop: 4 }}>
+                        Quản lý định danh doanh nghiệp, hạn mức chi tiêu, phòng ban và tên miền Google SSO
+                    </p>
+                </div>
             </div>
 
-            <div className="settings-tabs">
-                <button className={`settings-tab ${activeTab === 'company' ? 'active' : ''}`} onClick={() => setActiveTab('company')}>
-                    <Building2 size={16} /> Thông tin doanh nghiệp
-                </button>
-                <button className={`settings-tab ${activeTab === 'policy' ? 'active' : ''}`} onClick={() => setActiveTab('policy')}>
-                    <Shield size={16} /> Hạn mức chi tiêu
-                </button>
-                <button className={`settings-tab ${activeTab === 'departments' ? 'active' : ''}`} onClick={() => setActiveTab('departments')}>
-                    <Users size={16} /> Phòng ban
-                </button>
-                <button className={`settings-tab ${activeTab === 'domains' ? 'active' : ''}`} onClick={() => setActiveTab('domains')}>
-                    <Globe size={16} /> Tên miền Google SSO
-                </button>
-                <button className={`settings-tab ${activeTab === 'audit' ? 'active' : ''}`} onClick={() => setActiveTab('audit')}>
-                    <History size={16} /> Nhật ký hệ thống
-                </button>
+            <div style={{ marginBottom: 20 }}>
+                <div className="segmented-tabs" style={{ flexWrap: 'wrap' }}>
+                    <button type="button" className={`segmented-tab ${activeTab === 'company' ? 'segmented-tab--active' : ''}`} onClick={() => setActiveTab('company')}>
+                        <Building2 size={15} aria-hidden="true" /> Thông tin doanh nghiệp
+                    </button>
+                    <button type="button" className={`segmented-tab ${activeTab === 'policy' ? 'segmented-tab--active' : ''}`} onClick={() => setActiveTab('policy')}>
+                        <Shield size={15} aria-hidden="true" /> Hạn mức chi tiêu
+                    </button>
+                    <button type="button" className={`segmented-tab ${activeTab === 'departments' ? 'segmented-tab--active' : ''}`} onClick={() => setActiveTab('departments')}>
+                        <Users size={15} aria-hidden="true" /> Phòng ban
+                    </button>
+                    <button type="button" className={`segmented-tab ${activeTab === 'domains' ? 'segmented-tab--active' : ''}`} onClick={() => setActiveTab('domains')}>
+                        <Globe size={15} aria-hidden="true" /> Tên miền Google SSO
+                    </button>
+                </div>
             </div>
 
             <div className="card">
@@ -48,7 +51,6 @@ export default function AdminSettings() {
                 {activeTab === 'policy' && <PolicyTab toast={toast} />}
                 {activeTab === 'departments' && <DepartmentsTab toast={toast} />}
                 {activeTab === 'domains' && <DomainsTab toast={toast} />}
-                {activeTab === 'audit' && <AuditLogTab toast={toast} />}
             </div>
         </div>
     );
@@ -85,7 +87,7 @@ function PolicyTab({ toast }) {
 
     return (
         <div>
-            <h3 style={{ marginBottom: 20 }}>Hạn mức chi tiêu tự động (AI Policy Engine)</h3>
+            <h3 style={{ marginBottom: 20 }}>Hạn mức chi tiêu tự động</h3>
             <div style={{ display: 'grid', gap: 20 }}>
                 {limits.map((l, index) => (
                     <div key={l.id} className="policy-card">
@@ -292,7 +294,7 @@ function DepartmentsTab({ toast }) {
                         </div>
                         <form className="modal-body" onSubmit={handleUpdate}>
                             <div className="form-group" style={{ marginBottom: 14 }}>
-                                <label>Tên phòng ban *</label>
+                                <label>Tên phòng ban <span className="required-star">*</span></label>
                                 <input
                                     type="text"
                                     className="form-input"
@@ -362,105 +364,26 @@ function DepartmentsTab({ toast }) {
     );
 }
 
-
-function AuditLogTab({ toast }) {
-    const [logs, setLogs] = useState([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        adminAPI.auditLogs().then(res => setLogs(res.data)).catch(console.error).finally(() => setLoading(false));
-    }, []);
-
-    if (loading) return <div className="loading-center"><div className="spinner" /></div>;
-
-    const ACTION_MAP = {
-        'APPROVE_EXPENSE': { label: 'Duyệt chi phí', color: '#10b981' },
-        'RETRY_EXPENSE_BLOCKCHAIN': { label: 'Thử lại Blockchain', color: '#8b5cf6' },
-        'REJECT_EXPENSE': { label: 'Từ chối chi phí', color: '#ef4444' },
-        'UPDATE_POLICY': { label: 'Cập nhật hạn mức', color: '#f59e0b' },
-        'CREATE_USER': { label: 'Tạo tài khoản', color: '#3b82f6' },
-    };
-
-    /** Chuyển details JSON sang tiếng Việt dễ đọc */
-    const formatDetails = (details) => {
-        if (!details || typeof details !== 'object') return null;
-        const labelMap = {
-            amount: 'Số tiền',
-            newStatus: 'Trạng thái mới',
-            reason: 'Lý do',
-            role: 'Vai trò',
-            dailyLimit: 'Hạn mức/ngày',
-            perInvoiceLimit: 'Hạn mức/hóa đơn',
-            totalPerTripLimit: 'Hạn mức/chuyến',
-        };
-        const statusMap = {
-            APPROVED: 'Đã duyệt',
-            REIMBURSED: 'Đã hoàn ứng',
-            REJECTED: 'Bị từ chối',
-            PENDING: 'Đang chờ duyệt',
-        };
-        const entries = Object.entries(details).filter(([, v]) => v != null);
-        if (entries.length === 0) return null;
-        return entries.map(([key, value]) => {
-            const label = labelMap[key] || key;
-            let display = value;
-            if (key === 'amount' || key === 'dailyLimit' || key === 'perInvoiceLimit' || key === 'totalPerTripLimit') {
-                display = Number(value).toLocaleString('vi-VN') + 'đ';
-            } else if (key === 'newStatus') {
-                display = statusMap[value] || value;
-            }
-            return `${label}: ${display}`;
-        }).join(' · ');
-    };
-
-    return (
-        <div>
-            <h3 style={{ marginBottom: 20 }}>Lịch sử hoạt động Hệ thống</h3>
-            {logs.length === 0 ? (
-                <div className="empty-state">
-                    <ShieldAlert size={40} style={{ opacity: 0.5 }} />
-                    <div className="empty-state__text">Chưa có bản ghi nhật ký</div>
-                </div>
-            ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {logs.map(log => {
-                        const act = ACTION_MAP[log.action] || { label: log.action, color: '#64748b' };
-                        const detailStr = formatDetails(log.details);
-                        return (
-                            <div key={log.id} style={{ padding: 16, border: '1px solid var(--color-border)', borderRadius: 12, display: 'flex', gap: 16, alignItems: 'center' }}>
-                                <div style={{ minWidth: 140 }}>
-                                    <div style={{ fontWeight: 600, color: act.color, fontSize: 13, marginBottom: 4 }}>{act.label}</div>
-                                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{new Date(log.createdAt).toLocaleString('vi-VN')}</div>
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 500, fontSize: 14 }}>{log.user?.name || 'Hệ thống'} <span style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>({log.user?.email})</span></div>
-                                    {detailStr && (
-                                        <div style={{ marginTop: 6, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                                            {detailStr}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-            )}
-        </div>
-    );
-}
-
 function DomainsTab({ toast }) {
     const [domains, setDomains] = useState([]);
     const [loading, setLoading] = useState(true);
     const [newDomain, setNewDomain] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [toggling, setToggling] = useState(null);
     const [deleting, setDeleting] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+
+    const normalizeDomains = (list) => (list || []).map((item) => (
+        typeof item === 'string'
+            ? { domain: item, active: true }
+            : { domain: item.domain, active: item.active !== false }
+    ));
 
     const fetchDomains = async () => {
         try {
-            const res = await adminAPI.domains();
+            const res = await adminAPI.domainsConfig();
             if (res.success && res.data) {
-                setDomains(res.data);
+                setDomains(normalizeDomains(res.data));
             }
         } catch (err) {
             console.error('Lỗi tải danh sách domain:', err);
@@ -487,7 +410,7 @@ function DomainsTab({ toast }) {
             const res = await adminAPI.addDomain(trimmed);
             if (res.success) {
                 toast(res.message || 'Đã cấp phép tên miền thành công!', 'success');
-                setDomains(res.data);
+                setDomains(normalizeDomains(res.data));
                 setNewDomain('');
             }
         } catch (err) {
@@ -497,17 +420,31 @@ function DomainsTab({ toast }) {
         }
     };
 
-    const handleDelete = async (domain) => {
-        if (!window.confirm(`Bạn có chắc muốn xóa quyền truy cập của tên miền @${domain}? Người dùng email đuôi này sẽ không thể đăng nhập Google SSO nữa.`)) {
-            return;
+    const handleToggle = async (item) => {
+        setToggling(item.domain);
+        try {
+            const res = await adminAPI.toggleDomain(item.domain);
+            if (res.success) {
+                toast(res.message || 'Đã cập nhật trạng thái tên miền', 'success');
+                setDomains(normalizeDomains(res.data));
+            }
+        } catch (err) {
+            toast(err.message || 'Không thể thay đổi trạng thái tên miền', 'error');
+        } finally {
+            setToggling(null);
         }
+    };
 
+    const handleConfirmDelete = async () => {
+        if (!deleteTarget) return;
+        const domain = deleteTarget.domain;
         setDeleting(domain);
         try {
             const res = await adminAPI.removeDomain(domain);
             if (res.success) {
                 toast(res.message || `Đã xóa tên miền @${domain}`, 'success');
-                setDomains(res.data);
+                setDomains(normalizeDomains(res.data));
+                setDeleteTarget(null);
             }
         } catch (err) {
             toast(err.message || 'Lỗi khi xóa tên miền', 'error');
@@ -525,28 +462,30 @@ function DomainsTab({ toast }) {
         );
     }
 
+    const activeCount = domains.filter(d => d.active).length;
+
     return (
         <div>
-            <div style={{ marginBottom: 24 }}>
-                <h3 style={{ fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 8px 0' }}>
-                    <Globe size={18} color="var(--color-primary)" /> Quản lý Tên miền Google SSO (Domain Whitelist)
+            <div style={{ marginBottom: 20 }}>
+                <h3 style={{ fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 6px 0' }}>
+                    <Globe size={18} color="var(--color-primary)" /> Tên miền Google SSO
                 </h3>
                 <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-                    Chỉ cho phép các tài khoản email thuộc các tên miền dưới đây đăng nhập bằng <strong>Google Identity Services (OAuth 2.0)</strong>. Hệ thống tự động chặn mọi email cá nhân lạ (như @gmail.com). Khi thêm hoặc xóa ở đây, hệ thống <strong>áp dụng tức thì theo thời gian thực mà không cần khởi động lại máy chủ</strong>.
+                    Chỉ cho phép email thuộc các tên miền đang bật đăng nhập qua Google SSO (chặn email cá nhân như @gmail.com) và áp dụng ngay lập tức.
                 </p>
             </div>
 
             {/* Form thêm domain */}
-            <form onSubmit={handleAdd} style={{ display: 'flex', gap: 12, marginBottom: 28, maxWidth: 580 }}>
-                <div style={{ position: 'relative', flex: 1 }}>
+            <form onSubmit={handleAdd} style={{ display: 'flex', gap: 12, marginBottom: 24, maxWidth: 560, flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
                     <span style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', fontWeight: 600 }}>@</span>
                     <input
                         type="text"
                         className="form-input"
-                        placeholder="Nhập tên miền mới (ví dụ: vku.udn.vn, fpt.edu.vn, company.vn)"
+                        placeholder="Nhập tên miền mới (ví dụ: vku.udn.vn, company.vn)"
                         value={newDomain}
                         onChange={(e) => setNewDomain(e.target.value)}
-                        style={{ paddingLeft: 32 }}
+                        style={{ paddingLeft: 32, width: '100%' }}
                         disabled={submitting}
                     />
                 </div>
@@ -554,81 +493,154 @@ function DomainsTab({ toast }) {
                     type="submit"
                     className="btn btn-primary"
                     disabled={submitting || !newDomain.trim()}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
+                    style={{ whiteSpace: 'nowrap' }}
                 >
                     {submitting ? (
                         <>
-                            <span className="spinner" style={{ width: 14, height: 14 }} />
+                            <Loader2 size={15} className="spin" aria-hidden="true" />
                             <span>Đang thêm...</span>
                         </>
                     ) : (
                         <>
-                            <Plus size={16} />
+                            <Plus size={16} aria-hidden="true" />
                             <span>Cấp phép Domain</span>
                         </>
                     )}
                 </button>
             </form>
 
-            {/* Danh sách domain đang cấp phép */}
+            {/* Danh sách domain */}
             <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
-                    Tên miền đang được cấp phép ({domains.length}):
+                    Danh sách tên miền (<span className="tabular-nums">{activeCount}</span> đang bật / <span className="tabular-nums">{domains.length}</span> tổng):
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-                    {domains.map((dom) => (
-                        <div
-                            key={dom}
-                            style={{
-                                border: '1px solid var(--color-border)',
-                                borderRadius: 10,
-                                padding: '14px 16px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                background: 'var(--color-bg-secondary, #f8fafc)',
-                            }}
-                        >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(16, 185, 129, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
-                                    <ShieldCheck size={18} />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 12 }}>
+                    {domains.map((item) => {
+                        const isBusyToggle = toggling === item.domain;
+                        const isBusyDelete = deleting === item.domain;
+                        return (
+                            <div
+                                key={item.domain}
+                                style={{
+                                    border: '1px solid var(--color-border)',
+                                    borderRadius: 10,
+                                    padding: '14px 16px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 12,
+                                    background: item.active ? 'var(--color-bg)' : '#FFFFFF',
+                                    opacity: item.active ? 1 : 0.72,
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                    <div style={{
+                                        width: 34, height: 34, borderRadius: 8, flexShrink: 0,
+                                        background: item.active ? 'var(--color-success-bg)' : 'var(--color-bg-subtle)',
+                                        color: item.active ? 'var(--color-success)' : 'var(--color-text-muted)',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    }}>
+                                        <ShieldCheck size={17} aria-hidden="true" />
+                                    </div>
+                                    <div style={{ minWidth: 0 }}>
+                                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--color-text)', wordBreak: 'break-all' }}>
+                                            @{item.domain}
+                                        </div>
+                                        <div style={{ marginTop: 2 }}>
+                                            {item.active ? (
+                                                <span style={{ fontSize: 11.5, color: 'var(--color-success)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                                    <CheckCircle2 size={11} aria-hidden="true" /> Đang bật
+                                                </span>
+                                            ) : (
+                                                <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                                                    Đang tạm tắt
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--color-text)' }}>
-                                        @{dom}
-                                    </div>
-                                    <div style={{ fontSize: 11, color: '#10b981', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        ● Đang kích hoạt
-                                    </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                    <button
+                                        type="button"
+                                        className={`btn btn-sm ${item.active ? 'btn-secondary' : 'btn-primary'}`}
+                                        onClick={() => handleToggle(item)}
+                                        disabled={isBusyToggle || isBusyDelete}
+                                        title={item.active ? `Tạm tắt @${item.domain}` : `Bật lại @${item.domain}`}
+                                    >
+                                        {isBusyToggle ? (
+                                            <Loader2 size={13} className="spin" aria-hidden="true" />
+                                        ) : (
+                                            <Power size={13} aria-hidden="true" />
+                                        )}
+                                        <span>{item.active ? 'Tắt' : 'Bật'}</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-danger"
+                                        onClick={() => setDeleteTarget(item)}
+                                        disabled={isBusyToggle || isBusyDelete || domains.length <= 1}
+                                        title={domains.length <= 1 ? 'Hệ thống cần giữ ít nhất 1 tên miền' : `Xóa tên miền @${item.domain}`}
+                                    >
+                                        <Trash2 size={14} aria-hidden="true" />
+                                    </button>
                                 </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => handleDelete(dom)}
-                                disabled={deleting === dom}
-                                style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    padding: 6,
-                                    borderRadius: 6,
-                                    color: 'var(--color-text-muted)',
-                                    transition: 'all 0.2s',
-                                }}
-                                title={`Xóa quyền truy cập của tên miền @${dom}`}
-                                onMouseEnter={(e) => e.currentTarget.style.color = '#ef4444'}
-                                onMouseLeave={(e) => e.currentTarget.style.color = 'var(--color-text-muted)'}
-                            >
-                                {deleting === dom ? (
-                                    <span className="spinner" style={{ width: 14, height: 14 }} />
-                                ) : (
-                                    <Trash2 size={16} />
-                                )}
-                            </button>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
+
+            {/* Modal xác nhận xóa tên miền */}
+            {deleteTarget && (
+                <div className="modal-overlay" onClick={() => !deleting && setDeleteTarget(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title">Xác nhận xóa tên miền</h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={() => !deleting && setDeleteTarget(null)}
+                                aria-label="Đóng hộp thoại"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                            <div className="dept-delete-warning">
+                                <AlertTriangle size={18} className="dept-delete-warning__icon" aria-hidden="true" />
+                                <div>
+                                    Bạn có chắc chắn muốn xóa quyền truy cập Google SSO của tên miền <strong>@{deleteTarget.domain}</strong>?
+                                    Người dùng có email thuộc tên miền này sẽ không thể đăng nhập bằng Google nữa.
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setDeleteTarget(null)}
+                                    disabled={Boolean(deleting)}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={handleConfirmDelete}
+                                    disabled={Boolean(deleting)}
+                                >
+                                    {deleting ? (
+                                        <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang xóa...</>
+                                    ) : (
+                                        <><Trash2 size={14} aria-hidden="true" /> Xóa tên miền</>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -684,7 +696,7 @@ function CompanyTab({ toast }) {
 
             <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, maxWidth: 800 }}>
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                    <label>Tên doanh nghiệp / Đơn vị chủ quản *</label>
+                    <label>Tên doanh nghiệp / Đơn vị chủ quản <span className="required-star">*</span></label>
                     <input
                         type="text"
                         required
@@ -755,9 +767,9 @@ function CompanyTab({ toast }) {
                         type="submit"
                         className="btn btn-primary"
                         disabled={saving}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
-                        <Save size={15} /> {saving ? 'Đang lưu...' : 'Lưu thông tin doanh nghiệp'}
+                        {saving ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
+                        {saving ? 'Đang lưu...' : 'Lưu thông tin doanh nghiệp'}
                     </button>
                 </div>
             </form>

@@ -117,62 +117,45 @@ export default function AdminExpenses() {
             </div>
 
             {/* ── Toolbar: Search & Filter Tabs ── */}
-            <div className="card" style={{ padding: '12px 18px', marginBottom: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-                    {/* Search Input */}
-                    <div style={{ position: 'relative', flex: 1, minWidth: 260, maxWidth: 420 }}>
-                        <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-                        <input
-                            type="text"
-                            className="form-input"
-                            placeholder="Tìm theo tên nhân viên, email, loại chi phí..."
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            <div className="workbench-toolbar">
+                <div className="search-field" style={{ flex: 1, minWidth: 240, maxWidth: 420 }}>
+                    <Search size={15} className="search-field__icon" aria-hidden="true" />
+                    <input
+                        type="text"
+                        className="search-field__input"
+                        placeholder="Tìm theo tên nhân viên, email, loại chi phí..."
+                        value={search}
+                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                        style={{ paddingRight: search ? 32 : 12 }}
+                    />
+                    {search && (
+                        <button
+                            type="button"
+                            onClick={() => { setSearch(''); setPage(1); }}
                             style={{
-                                paddingLeft: 36,
-                                paddingRight: search ? 32 : 12,
-                                height: 38,
-                                borderRadius: 8,
-                                width: '100%',
-                                fontSize: 13,
-                                border: '1px solid var(--color-border)',
+                                position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                                background: 'none', border: 'none', cursor: 'pointer', padding: 2,
+                                color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center',
                             }}
-                        />
-                        {search && (
-                            <button
-                                onClick={() => { setSearch(''); setPage(1); }}
-                                style={{
-                                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                                    background: 'none', border: 'none', cursor: 'pointer', padding: 2,
-                                    color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center'
-                                }}
-                                title="Xóa tìm kiếm"
-                            >
-                                <X size={14} />
-                            </button>
-                        )}
-                    </div>
+                            title="Xóa tìm kiếm"
+                            aria-label="Xóa tìm kiếm"
+                        >
+                            <X size={14} aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
 
-                    {/* Filter Status Tabs */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, color: 'var(--color-text-muted)', marginRight: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Filter size={13} /> Lọc:
-                        </span>
+                <div className="workbench-toolbar__group">
+                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Filter size={13} aria-hidden="true" /> Lọc:
+                    </span>
+                    <div className="segmented-tabs">
                         {['', 'PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED'].map((f) => (
                             <button
                                 key={f}
+                                type="button"
+                                className={`segmented-tab ${filter === f ? 'segmented-tab--active' : ''}`}
                                 onClick={() => { setFilter(f); setPage(1); }}
-                                style={{
-                                    padding: '6px 12px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: filter === f ? 600 : 400,
-                                    border: filter === f ? '1px solid var(--color-primary, #2b9e9e)' : '1px solid var(--color-border-light, #e2e8f0)',
-                                    background: filter === f ? 'rgba(43,158,158,0.1)' : 'transparent',
-                                    color: filter === f ? 'var(--color-primary, #2b9e9e)' : 'var(--color-text-muted)',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.15s ease',
-                                }}
                             >
                                 {f === '' ? 'Tất cả' :
                                     f === 'PENDING' ? 'Chờ duyệt' :
@@ -336,9 +319,13 @@ export default function AdminExpenses() {
                                 />
                             </div>
                             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-                                <button className="btn btn-secondary" onClick={() => setRejectModal(null)}>Hủy</button>
-                                <button className="btn btn-danger" onClick={handleReject} disabled={actionLoading}>
-                                    <X size={14} /> Xác nhận từ chối
+                                <button className="btn btn-secondary" onClick={() => setRejectModal(null)} disabled={Boolean(actionLoading)}>Hủy</button>
+                                <button className="btn btn-danger" onClick={handleReject} disabled={Boolean(actionLoading)}>
+                                    {actionLoading === rejectModal.id ? (
+                                        <><Loader2 size={14} className="spin" aria-hidden="true" /> Đang xử lý...</>
+                                    ) : (
+                                        <><X size={14} aria-hidden="true" /> Xác nhận từ chối</>
+                                    )}
                                 </button>
                             </div>
                         </div>
