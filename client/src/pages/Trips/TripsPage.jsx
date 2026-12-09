@@ -93,6 +93,8 @@ export default function TripsPage() {
     const [creatingTrip, setCreatingTrip] = useState(false);
     const [deletingTripId, setDeletingTripId] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleteActivityTarget, setDeleteActivityTarget] = useState(null);
+    const [deletingActivity, setDeletingActivity] = useState(false);
 
     const fetchTrips = async () => {
         try {
@@ -301,17 +303,21 @@ export default function TripsPage() {
         }
     };
 
-    const handleDeleteActivity = async (actId) => {
-        if (!window.confirm('Xóa hoạt động này?')) return;
+    const confirmDeleteActivity = async () => {
+        if (!deleteActivityTarget) return;
+        setDeletingActivity(true);
         try {
-            await tripAPI.deleteActivity(selectedTrip, actId);
+            await tripAPI.deleteActivity(selectedTrip, deleteActivityTarget.id);
             setTripDetail(prev => ({
                 ...prev,
-                activities: prev.activities.filter(a => a.id !== actId),
+                activities: prev.activities.filter(a => a.id !== deleteActivityTarget.id),
             }));
-            toast('Đã xóa', 'success');
+            setDeleteActivityTarget(null);
+            toast('Đã xóa hoạt động', 'success');
         } catch (err) {
             toast(err.message, 'error');
+        } finally {
+            setDeletingActivity(false);
         }
     };
 
@@ -880,7 +886,7 @@ export default function TripsPage() {
                                                                                 </div>
                                                                             </div>
                                                                             {canManageTrip && (
-                                                                                <button onClick={() => handleDeleteActivity(act.id)}
+                                                                                <button onClick={() => setDeleteActivityTarget(act)}
                                                                                     style={{
                                                                                         border: 'none', background: 'rgba(239,68,68,0.08)',
                                                                                         color: '#ef4444', padding: 5, borderRadius: 6,
@@ -1145,6 +1151,54 @@ export default function TripsPage() {
                                 >
                                     <Trash2 size={14} />
                                     {deletingTripId ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ════════════ Delete Activity Confirm Modal ════════════ */}
+            {deleteActivityTarget && (
+                <div className="modal-overlay" onClick={() => !deletingActivity && setDeleteActivityTarget(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#ef4444' }}>
+                                <AlertTriangle size={18} />
+                                Xác nhận xóa hoạt động
+                            </h2>
+                            <button className="modal-close" onClick={() => !deletingActivity && setDeleteActivityTarget(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5 }}>
+                                Bạn có chắc chắn muốn xóa hoạt động{' '}
+                                <strong>{deleteActivityTarget.title || deleteActivityTarget.name || 'này'}</strong> khỏi lịch trình?
+                            </p>
+                            {deleteActivityTarget.date && (
+                                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }}>
+                                    Ngày: <strong>{new Date(deleteActivityTarget.date).toLocaleDateString('vi-VN')}</strong>
+                                </p>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setDeleteActivityTarget(null)}
+                                    disabled={deletingActivity}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={confirmDeleteActivity}
+                                    disabled={deletingActivity}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                >
+                                    <Trash2 size={14} />
+                                    {deletingActivity ? 'Đang xóa...' : 'Xác nhận xóa'}
                                 </button>
                             </div>
                         </div>

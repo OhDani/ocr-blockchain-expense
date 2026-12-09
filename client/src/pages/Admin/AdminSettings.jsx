@@ -224,21 +224,22 @@ function DepartmentsTab({ toast }) {
     if (loading) return <div className="loading-center"><div className="spinner" /></div>;
 
     return (
-        <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div className="admin-dept-panel">
+            <div className="dept-section-header">
                 <h3>Quản lý Phòng Ban</h3>
             </div>
 
             <div className="policy-card" style={{ marginBottom: 24 }}>
                 <h4 style={{ marginBottom: 12 }}>Thêm mới phòng ban</h4>
                 <div className="dept-add-row">
-                    <input type="text" className="form-input" placeholder="Tên phòng ban..." value={newName} onChange={e => setNewName(e.target.value)} style={{ flex: 1 }} />
-                    <input type="text" className="form-input" placeholder="Mô tả..." value={newDesc} onChange={e => setNewDesc(e.target.value)} style={{ flex: 2 }} />
+                    <input type="text" className="form-input dept-add-name" placeholder="Tên phòng ban..." value={newName} onChange={e => setNewName(e.target.value)} />
+                    <input type="text" className="form-input dept-add-desc" placeholder="Mô tả..." value={newDesc} onChange={e => setNewDesc(e.target.value)} />
                     <button className="btn btn-primary" onClick={handleCreate} disabled={creating}><Plus size={16} /> Thêm</button>
                 </div>
             </div>
 
-            <table className="data-table">
+            <div className="table-responsive">
+                <table className="data-table">
                 <thead>
                     <tr>
                         <th>Tên phòng ban</th>
@@ -281,6 +282,7 @@ function DepartmentsTab({ toast }) {
                     )}
                 </tbody>
             </table>
+            </div>
 
             {/* Modal sửa thông tin phòng ban */}
             {editingDept && (

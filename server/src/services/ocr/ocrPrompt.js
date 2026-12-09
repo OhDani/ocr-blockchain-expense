@@ -31,7 +31,7 @@ YÊU CẦU:
    - "flags": (Array of Strings) BẮT BUỘC VIẾT 100% BẰNG TIẾNG VIỆT TỰ NHIÊN (TUYỆT ĐỐI KHÔNG DÙNG TIẾNG ANH trong từng phần tử của flags). Ví dụ đúng: ["Tổng tiền các món không khớp với tổng thanh toán", "Ảnh có dấu hiệu chỉnh sửa số tiền"]. Phải xem xét các dấu hiệu:
       + Chỉnh sửa ảnh bằng phần mềm đồ họa (lệch pixel, màu nền không đều, font chữ không đồng nhất).
       + Ảnh hóa đơn tạo bằng AI trên máy tính (bố cục nhân tạo, ký tự biến dạng, thiếu nếp gấp hay bóng đổ tự nhiên của giấy).
-      + Thông tin phi logic (tổng các món không khớp tổng thanh toán, đơn vị tính vô lý như thuốc lá ghi 'ly', VAT hoặc giảm giá tính sai, giờ vào và giờ ra trùng nhau nhưng vẫn tính tiền giờ, số điện thoại người mua và người bán trùng nhau, địa chỉ ghi chung chung giữ chỗ).
+      + Thông tin phi logic (tổng các món không khớp tổng thanh toán — lưu ý: nếu hóa đơn có ghi rõ khoản giảm giá, ưu đãi, voucher, khấu trừ hợp lệ làm tổng thanh toán nhỏ hơn tổng các món thì KHÔNG xem là bất thường, hãy trích xuất khoản giảm vào trường "discount"; đơn vị tính vô lý như thuốc lá ghi 'ly', VAT tính sai, giờ vào và giờ ra trùng nhau nhưng vẫn tính tiền giờ, số điện thoại người mua và người bán trùng nhau, địa chỉ ghi chung chung giữ chỗ).
       + Mặt hàng không thuộc diện thanh toán công tác phí: thuốc lá, xì gà, đồ uống có cồn nồng độ cao, dịch vụ giải trí cá nhân (karaoke, massage, bar).
 12. Nếu có dấu hiệu bất thường, ghi đầy đủ lý do bằng tiếng Việt vào "flags" và chấm "score" từ 20 đến 100 tùy mức độ. Nếu hóa đơn hoàn toàn bình thường, đặt "score" = 0 và "flags" = [].
 

@@ -8,7 +8,7 @@ import { adminAPI, getAssetUrl } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
     Users, Shield, UserCheck, Search, Plus, X, Trash2,
-    FileSpreadsheet, Download, UploadCloud, CheckCircle2,
+    FileSpreadsheet, Download, UploadCloud, CheckCircle2, AlertTriangle,
 } from 'lucide-react';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -35,6 +35,8 @@ export default function AdminUsers() {
     const [showForm, setShowForm] = useState(false);
     const [activeTab, setActiveTab] = useState('single'); // 'single' | 'bulk'
     const [creating, setCreating] = useState(false);
+    const [deleteTargetUser, setDeleteTargetUser] = useState(null);
+    const [deletingUser, setDeletingUser] = useState(false);
     const [dbDepartments, setDbDepartments] = useState([]);
     const [allowedDomains, setAllowedDomains] = useState(['company.vn', 'vku.udn.vn']);
 
@@ -280,15 +282,18 @@ export default function AdminUsers() {
     };
 
     // Xóa nhân viên
-    const handleDeleteUser = async (user) => {
-        const confirm = window.confirm(`Bạn chắc chắn muốn xóa nhân viên "${user.name}"?\n\nTất cả dữ liệu (hóa đơn, chuyến công tác) của nhân viên này sẽ bị xóa vĩnh viễn.`);
-        if (!confirm) return;
+    const confirmDeleteUser = async () => {
+        if (!deleteTargetUser) return;
+        setDeletingUser(true);
         try {
-            await adminAPI.deleteUser(user.id);
-            toast(`Đã xóa nhân viên ${user.name}`, 'success');
+            await adminAPI.deleteUser(deleteTargetUser.id);
+            toast(`Đã xóa nhân viên ${deleteTargetUser.name}`, 'success');
+            setDeleteTargetUser(null);
             fetchUsers();
         } catch (err) {
             toast(err.message || 'Lỗi xóa nhân viên', 'error');
+        } finally {
+            setDeletingUser(false);
         }
     };
 
@@ -723,7 +728,7 @@ export default function AdminUsers() {
                                                 <button
                                                     type="button"
                                                     className="btn btn-sm btn-danger"
-                                                    onClick={(e) => { e.stopPropagation(); handleDeleteUser(u); }}
+                                                    onClick={(e) => { e.stopPropagation(); setDeleteTargetUser(u); }}
                                                     title="Xóa nhân viên"
                                                 >
                                                     <Trash2 size={13} aria-hidden="true" /> Xóa
@@ -743,6 +748,63 @@ export default function AdminUsers() {
                     </div>
                 )}
             </div>
+
+            {/* ── Modal xác nhận xóa nhân viên ── */}
+            {deleteTargetUser && (
+                <div className="modal-overlay" onClick={() => !deletingUser && setDeleteTargetUser(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-danger)' }}>
+                                <AlertTriangle size={18} aria-hidden="true" />
+                                Xác nhận xóa nhân viên
+                            </h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={() => !deletingUser && setDeleteTargetUser(null)}
+                                aria-label="Đóng"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5 }}>
+                                Bạn có chắc chắn muốn xóa nhân viên <strong>{deleteTargetUser.name}</strong> ({deleteTargetUser.email})?
+                            </p>
+                            <div style={{
+                                padding: '12px 14px',
+                                borderRadius: 10,
+                                background: 'var(--color-danger-bg)',
+                                border: '1px solid var(--color-danger-border)',
+                                fontSize: 13,
+                                color: 'var(--color-text-secondary)',
+                                lineHeight: 1.5,
+                            }}>
+                                Tất cả dữ liệu (hóa đơn, chuyến công tác) của nhân viên này sẽ bị xóa vĩnh viễn và không thể khôi phục.
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setDeleteTargetUser(null)}
+                                    disabled={deletingUser}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={confirmDeleteUser}
+                                    disabled={deletingUser}
+                                >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    {deletingUser ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

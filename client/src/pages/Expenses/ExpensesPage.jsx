@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { expenseAPI } from '../../api/client.js';
-import { FileText, Eye, Search, AlertCircle, Trash2, X, Link2, Loader2 } from 'lucide-react';
+import { FileText, Eye, Search, AlertCircle, AlertTriangle, Trash2, X, Link2, Loader2 } from 'lucide-react';
 import ExpenseDetailModal from '../../components/ExpenseDetailModal/ExpenseDetailModal.jsx';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -28,6 +28,8 @@ export default function ExpensesPage() {
     const [appealText, setAppealText] = useState('');
     const [appealError, setAppealError] = useState('');
     const [appealLoading, setAppealLoading] = useState(false);
+    const [deleteTargetExpense, setDeleteTargetExpense] = useState(null);
+    const [deletingExpense, setDeletingExpense] = useState(false);
     const [page, setPage] = useState(1);
     const toast = useToast();
 
@@ -88,14 +90,18 @@ export default function ExpensesPage() {
         }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Bạn chắc chắn muốn xóa chi phí này?')) return;
+    const confirmDeleteExpense = async () => {
+        if (!deleteTargetExpense) return;
+        setDeletingExpense(true);
         try {
-            await expenseAPI.remove(id);
+            await expenseAPI.remove(deleteTargetExpense.id);
             toast('Đã xóa chi phí', 'success');
+            setDeleteTargetExpense(null);
             fetchExpenses();
         } catch (err) {
             toast(err.message || 'Xóa thất bại', 'error');
+        } finally {
+            setDeletingExpense(false);
         }
     };
 
@@ -255,7 +261,7 @@ export default function ExpensesPage() {
                                                         <button
                                                             className="btn btn-sm"
                                                             style={{ padding: '6px 10px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: 'none' }}
-                                                            onClick={() => handleDelete(exp.id)}
+                                                            onClick={() => setDeleteTargetExpense(exp)}
                                                             title="Xóa"
                                                         >
                                                             <Trash2 size={14} />
@@ -398,6 +404,62 @@ export default function ExpensesPage() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal xác nhận xóa chi phí */}
+            {deleteTargetExpense && (
+                <div className="modal-overlay" onClick={() => !deletingExpense && setDeleteTargetExpense(null)}>
+                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+                        <div className="modal-header">
+                            <h2 className="modal-header__title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-danger)' }}>
+                                <AlertTriangle size={18} aria-hidden="true" />
+                                Xác nhận xóa chi phí
+                            </h2>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                onClick={() => !deletingExpense && setDeleteTargetExpense(null)}
+                                aria-label="Đóng"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5 }}>
+                                Bạn có chắc chắn muốn xóa hóa đơn chi phí{' '}
+                                <strong>{getCategoryLabel(deleteTargetExpense.invoiceType)}</strong>{' '}
+                                với số tiền <strong>{Number(deleteTargetExpense.amount || 0).toLocaleString('vi-VN')}đ</strong>?
+                            </p>
+                            {deleteTargetExpense.trip?.destination && (
+                                <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-muted)' }}>
+                                    Chuyến công tác: <strong>{deleteTargetExpense.trip.destination}</strong>
+                                </p>
+                            )}
+                            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                                Hành động này không thể hoàn tác.
+                            </p>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => setDeleteTargetExpense(null)}
+                                    disabled={deletingExpense}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={confirmDeleteExpense}
+                                    disabled={deletingExpense}
+                                >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    {deletingExpense ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}

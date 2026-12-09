@@ -3,21 +3,25 @@
  * Phân chia mục menu rõ ràng, màu thương hiệu FlexiTrip chuyên nghiệp và giữ nguyên cấu trúc gọn gàng.
  */
 
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getAssetUrl } from '../../api/client.js';
 import {
     LayoutDashboard, Plane, FileText, Camera,
     Building2, ClipboardCheck, BarChart3, LogOut, Settings, Users,
-    PieChart, Bell, Activity, Shield, UserCheck, Link2, History,
+    PieChart, Bell, Activity, Shield, UserCheck, Link2, History, X,
 } from 'lucide-react';
 import './Sidebar.css';
 
 export default function Sidebar({ isOpen, onClose }) {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-    const handleLogout = () => {
+    const handleConfirmLogout = () => {
+        setShowLogoutModal(false);
         logout();
         navigate('/login');
     };
@@ -157,10 +161,62 @@ export default function Sidebar({ isOpen, onClose }) {
                         </div>
                     </div>
                 </div>
-                <button className="sidebar__logout" onClick={handleLogout} title="Đăng xuất" aria-label="Đăng xuất">
+                <button className="sidebar__logout" onClick={() => setShowLogoutModal(true)} title="Đăng xuất" aria-label="Đăng xuất">
                     <LogOut size={16} aria-hidden="true" />
                 </button>
             </div>
+
+            {showLogoutModal && createPortal(
+                <div className="logout-modal-overlay" onClick={() => setShowLogoutModal(false)}>
+                    <div
+                        className="logout-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="logout-modal-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="logout-modal__header">
+                            <div className="logout-modal__title-wrap">
+                                <span className="logout-modal__icon">
+                                    <LogOut size={18} aria-hidden="true" />
+                                </span>
+                                <h3 id="logout-modal-title" className="logout-modal__title">Xác nhận đăng xuất</h3>
+                            </div>
+                            <button
+                                type="button"
+                                className="logout-modal__close"
+                                onClick={() => setShowLogoutModal(false)}
+                                aria-label="Đóng"
+                            >
+                                <X size={18} aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div className="logout-modal__body">
+                            <p>
+                                Bạn có chắc chắn muốn đăng xuất khỏi tài khoản{' '}
+                                <strong>{user?.name || user?.email}</strong>?
+                            </p>
+                        </div>
+                        <div className="logout-modal__footer">
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => setShowLogoutModal(false)}
+                            >
+                                Hủy
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-danger"
+                                onClick={handleConfirmLogout}
+                            >
+                                <LogOut size={15} aria-hidden="true" /> Đăng xuất
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </aside>
     );
 }

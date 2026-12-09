@@ -552,7 +552,7 @@ export default function SettingsPage() {
                                     {linkingWallet ? (
                                         <><Loader2 size={15} className="spin" aria-hidden="true" /> <span>Đang ký xác thực...</span></>
                                     ) : (
-                                        <><Link2 size={15} aria-hidden="true" /> <span>{user.walletAddress ? 'Đổi sang ví MetaMask cá nhân' : 'Liên kết ví MetaMask cá nhân'}</span></>
+                                        <><Link2 size={15} aria-hidden="true" /> <span>{user.walletAddress ? 'Đổi sang ví khác' : 'Liên kết ví MetaMask cá nhân'}</span></>
                                     )}
                                 </button>
                             </div>

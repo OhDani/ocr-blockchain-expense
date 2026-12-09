@@ -59,10 +59,33 @@
     gap: 16px;
 }
 
+.dept-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.dept-section-header h3 {
+    margin: 0;
+}
+
 .dept-add-row {
     display: flex;
     gap: 12px;
     align-items: flex-start;
+}
+
+.dept-add-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.dept-add-desc {
+    flex: 2;
+    min-width: 0;
 }
 
 .dept-actions {
@@ -108,6 +131,14 @@
 }
 
 @media (max-width: 768px) {
+    .admin-dept-panel {
+        padding: 0 16px;
+    }
+
+    .policy-card {
+        padding: 14px;
+    }
+
     .policy-grid {
         grid-template-columns: 1fr;
     }
@@ -115,5 +146,16 @@
     .dept-add-row {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .dept-add-name,
+    .dept-add-desc {
+        flex: none;
+        width: 100%;
+    }
+
+    .dept-add-row .btn {
+        width: 100%;
+        justify-content: center;
     }
 }

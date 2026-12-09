@@ -257,25 +257,67 @@ export async function analyzeFraud({ ocrData, trip, invoiceHash }) {
 
     // ── 7. Rule: Đối chiếu số học chi tiết (Tổng tiền các món vs Tổng thanh toán) ──
     if (ocrData.items && Array.isArray(ocrData.items) && ocrData.items.length >= 2 && grandTotal > 0) {
+        const DISCOUNT_ITEM_KEYWORDS = [
+            'giảm giá', 'giam gia', 'ưu đãi', 'uu dai', 'khấu trừ', 'khau tru',
+            'khuyến mãi', 'khuyen mai', 'chiết khấu', 'chiet khau', 'miễn giảm',
+            'voucher', 'coupon', 'promo', 'discount', 'deduction', 'rebate',
+        ];
         let itemsSum = 0;
+        let itemDiscountSum = 0;
         let validItemCount = 0;
+        let hasDiscountItem = false;
+
         for (const it of ocrData.items) {
-            const itTotal = Number(it.total || it.amount || (it.quantity && it.unit_price ? it.quantity * it.unit_price : 0));
-            if (itTotal > 0) {
-                itemsSum += itTotal;
+            const rawTotal = Number(it.total ?? it.amount ?? (it.quantity && it.unit_price ? it.quantity * it.unit_price : 0));
+            const itemName = String(it.name || it.description || '').toLowerCase();
+            const isDiscountLine = rawTotal < 0 || DISCOUNT_ITEM_KEYWORDS.some((kw) => itemName.includes(kw));
+
+            if (isDiscountLine && rawTotal !== 0) {
+                hasDiscountItem = true;
+                itemDiscountSum += Math.abs(rawTotal);
+                continue;
+            }
+            if (rawTotal > 0) {
+                itemsSum += rawTotal;
                 validItemCount++;
             }
         }
 
         if (validItemCount >= 2 && itemsSum > 0) {
             const vatAmount = Number(ocrData.vat_amount || 0);
-            const discount = Number(ocrData.discount || 0);
-            const expectedTotal = itemsSum + vatAmount - discount;
+            const serviceCharge = Number(ocrData.service_charge || 0);
+            const explicitDiscount = Math.abs(Number(
+                ocrData.discount
+                ?? ocrData.discount_amount
+                ?? ocrData.promo_discount
+                ?? ocrData.voucher_discount
+                ?? ocrData.promotion_discount
+                ?? ocrData.deduction
+                ?? 0
+            ));
+            const discount = explicitDiscount + itemDiscountSum;
+            const expectedTotal = itemsSum + vatAmount + serviceCharge - discount;
             const diff = Math.abs(grandTotal - expectedTotal);
             const diffPercent = diff / grandTotal;
 
+            // Kiểm tra xem hóa đơn có nhắc đến ưu đãi/khấu trừ trong ghi chú hoặc các trường khác không
+            const invoiceMetaText = JSON.stringify({
+                notes: ocrData.notes,
+                payment_method: ocrData.payment_method,
+                promotion: ocrData.promotion,
+                voucher: ocrData.voucher,
+                discount_info: ocrData.discount_info,
+                remarks: ocrData.remarks,
+            }).toLowerCase();
+            const hasDiscountMention = discount > 0
+                || hasDiscountItem
+                || DISCOUNT_ITEM_KEYWORDS.some((kw) => invoiceMetaText.includes(kw));
+
+            // Nếu tổng thanh toán nhỏ hơn tổng món nhưng hóa đơn có khấu trừ/ưu đãi hợp lệ -> bỏ qua cảnh báo lệch
+            const isValidDiscountedInvoice = hasDiscountMention && grandTotal <= itemsSum + vatAmount + serviceCharge;
+
             // Nếu lệch > 15% và số tiền lệch trên 30.000đ
-            if (diffPercent > 0.15 && diff > 30000) {
+            if (!isValidDiscountedInvoice && diffPercent > 0.15 && diff > 30000) {
                 flags.push(`[Rule] Dấu hiệu sai lệch số liệu: Tổng các món chi tiết (${Math.round(itemsSum).toLocaleString('vi-VN')}đ) không khớp với Tổng thanh toán (${Math.round(grandTotal).toLocaleString('vi-VN')}đ)`);
                 score += 30;
             }

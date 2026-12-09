@@ -13,14 +13,14 @@ export function AuthProvider({ children }) {
 
     // Kiểm tra token khi app load & đồng bộ thông tin user mới nhất từ server (walletAddress, phòng ban...)
     useEffect(() => {
-        const token = localStorage.getItem('token');
-        const savedUser = localStorage.getItem('user');
+        const token = sessionStorage.getItem('token');
+        const savedUser = sessionStorage.getItem('user');
 
         if (token && savedUser) {
             try {
                 setUser(JSON.parse(savedUser));
             } catch {
-                localStorage.removeItem('user');
+                sessionStorage.removeItem('user');
             }
         }
         setLoading(false);
@@ -29,7 +29,7 @@ export function AuthProvider({ children }) {
             userAPI.me()
                 .then((res) => {
                     if (res?.success && res?.data) {
-                        localStorage.setItem('user', JSON.stringify(res.data));
+                        sessionStorage.setItem('user', JSON.stringify(res.data));
                         setUser(res.data);
                     }
                 })
@@ -41,29 +41,29 @@ export function AuthProvider({ children }) {
 
     const login = async (email, password) => {
         const result = await authAPI.login(email, password);
-        localStorage.setItem('token', result.data.token);
-        localStorage.setItem('user', JSON.stringify(result.data.user));
+        sessionStorage.setItem('token', result.data.token);
+        sessionStorage.setItem('user', JSON.stringify(result.data.user));
         setUser(result.data.user);
         return result.data.user;
     };
 
     const loginWithGoogle = async (payload) => {
         const result = await authAPI.googleLogin(payload);
-        localStorage.setItem('token', result.data.token);
-        localStorage.setItem('user', JSON.stringify(result.data.user));
+        sessionStorage.setItem('token', result.data.token);
+        sessionStorage.setItem('user', JSON.stringify(result.data.user));
         setUser(result.data.user);
         return result.data.user;
     };
 
     const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('user');
         setUser(null);
     };
 
     const updateUser = (newData) => {
         const updated = { ...user, ...newData };
-        localStorage.setItem('user', JSON.stringify(updated));
+        sessionStorage.setItem('user', JSON.stringify(updated));
         setUser(updated);
     };
 

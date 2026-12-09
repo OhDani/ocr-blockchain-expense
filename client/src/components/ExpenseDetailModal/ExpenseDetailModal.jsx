@@ -226,7 +226,7 @@ export default function ExpenseDetailModal({ expenseId, onClose, initialTab = 'i
     const isBlockchainFailed = blockchain?.status === 'FAILED' || blockchain?.txHash === 'FAILED';
 
     // Ảnh hóa đơn từ DB (cần token trong query param vì img src không gửi header)
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     const imageUrl = expense?.id ? `${API_BASE}/expenses/${expense.id}/image?token=${token}` : null;
 
     const tabs = [

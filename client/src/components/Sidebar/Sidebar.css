@@ -184,3 +184,95 @@
         transform: translateX(0);
     }
 }
+
+/* Logout Confirmation Modal */
+.logout-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.logout-modal {
+    background: #FFFFFF;
+    border: 1px solid var(--color-border, #E2E8F0);
+    border-radius: var(--radius-lg, 14px);
+    box-shadow: var(--shadow-lg);
+    width: 100%;
+    max-width: 400px;
+    overflow: hidden;
+}
+
+.logout-modal__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--color-border-light, #F1F5F9);
+}
+
+.logout-modal__title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.logout-modal__icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--color-danger-bg, #FEF2F2);
+    color: var(--color-danger, #DC2626);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.logout-modal__title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text, #0F172A);
+}
+
+.logout-modal__close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted, #64748B);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.logout-modal__close:hover {
+    background: var(--color-bg-hover, #F1F5F9);
+    color: var(--color-text, #0F172A);
+}
+
+.logout-modal__body {
+    padding: 18px 20px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--color-text-secondary, #334155);
+}
+
+.logout-modal__body p {
+    margin: 0;
+}
+
+.logout-modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    background: var(--color-bg-subtle, #F8FAFC);
+    border-top: 1px solid var(--color-border-light, #F1F5F9);
+}

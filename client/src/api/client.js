@@ -15,7 +15,7 @@ export function getAssetUrl(path) {
  * Gọi API với JWT token tự động và cơ chế auto-retry 1 lần nếu đứt kết nối mạng/socket.
  */
 async function request(endpoint, options = {}, retries = 1) {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     const config = {
         headers: {
@@ -38,8 +38,8 @@ async function request(endpoint, options = {}, retries = 1) {
         if (!response.ok) {
             // Token hết hạn → logout (nhưng không áp dụng cho route đăng nhập)
             if (response.status === 401 && endpoint !== '/auth/login') {
-                localStorage.removeItem('token');
-                localStorage.removeItem('user');
+                sessionStorage.removeItem('token');
+                sessionStorage.removeItem('user');
                 window.location.href = '/login';
             }
             throw new Error(data.error || 'Có lỗi xảy ra');
@@ -147,7 +147,7 @@ export const expenseAPI = {
 
     // Lấy ảnh hóa đơn (trả binary từ DB)
     getImageUrl: (id) => {
-        const token = localStorage.getItem('token');
+        const token = sessionStorage.getItem('token');
         return `${API_BASE}/expenses/${id}/image?token=${token}`;
     },
 
@@ -231,7 +231,7 @@ export const adminAPI = {
             if (deptIdOrParams) p.set('departmentId', deptIdOrParams);
             if (period && period !== 'all') p.set('period', period);
         }
-        const token = localStorage.getItem('token');
+        const token = sessionStorage.getItem('token');
         const res = await fetch(`${API_BASE}/admin/reports/export?${p.toString()}`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         });

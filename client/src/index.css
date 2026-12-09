@@ -925,12 +925,37 @@ select.form-select {
 }
 
 @media (max-width: 768px) {
+  .workbench-toolbar {
+    padding: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 100%;
+  }
+  .workbench-toolbar__group {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .workbench-toolbar__group .form-select {
+    flex: 1 1 auto;
+    min-width: 0 !important;
+    max-width: 100%;
+  }
   .search-field,
   .search-field__input {
     width: 100%;
-    min-width: 0;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
   }
-  .workbench-toolbar {
-    padding: 12px;
+  .segmented-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+  }
+  .segmented-tab {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
