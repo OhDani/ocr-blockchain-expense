@@ -479,7 +479,7 @@ function DomainsTab({ toast }) {
 
             {/* Form thêm domain */}
             <form onSubmit={handleAdd} style={{ display: 'flex', gap: 12, marginBottom: 24, maxWidth: 560, flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
+                <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 0, width: '100%' }}>
                     <span style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', fontWeight: 600 }}>@</span>
                     <input
                         type="text"
@@ -516,7 +516,7 @@ function DomainsTab({ toast }) {
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
                     Danh sách tên miền (<span className="tabular-nums">{activeCount}</span> đang bật / <span className="tabular-nums">{domains.length}</span> tổng):
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12 }}>
                     {domains.map((item) => {
                         const isBusyToggle = toggling === item.domain;
                         const isBusyDelete = deleting === item.domain;
@@ -545,16 +545,26 @@ function DomainsTab({ toast }) {
                                         <ShieldCheck size={17} aria-hidden="true" />
                                     </div>
                                     <div style={{ minWidth: 0 }}>
-                                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--color-text)', wordBreak: 'break-all' }}>
+                                        <div
+                                            title={`@${item.domain}`}
+                                            style={{
+                                                fontWeight: 600,
+                                                fontSize: 14,
+                                                color: 'var(--color-text)',
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                            }}
+                                        >
                                             @{item.domain}
                                         </div>
                                         <div style={{ marginTop: 2 }}>
                                             {item.active ? (
-                                                <span style={{ fontSize: 11.5, color: 'var(--color-success)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                                <span style={{ fontSize: 11.5, color: 'var(--color-success)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                                                     <CheckCircle2 size={11} aria-hidden="true" /> Đang bật
                                                 </span>
                                             ) : (
-                                                <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                                                <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                                     Đang tạm tắt
                                                 </span>
                                             )}

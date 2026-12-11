@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import Pagination, { usePagination } from '../../components/Pagination/Pagination.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
-import * as XLSX from 'xlsx';
 
 const ROLE_MAP = {
     ADMIN: { label: 'Quản trị viên', icon: Shield, badgeClass: 'badge-danger', color: '#DC2626' },
@@ -209,7 +208,8 @@ export default function AdminUsers() {
     }, [bulkText, bulkDomain, users]);
 
     // Tải file mẫu Excel
-    const handleDownloadTemplate = () => {
+    const handleDownloadTemplate = async () => {
+        const XLSX = await import('xlsx');
         const domainClean = bulkDomain.replace(/^@/, '');
         const wsData = [
             ['Họ và tên', 'Email hoặc Tên đăng nhập', 'Ghi chú'],
@@ -229,8 +229,9 @@ export default function AdminUsers() {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (evt) => {
+        reader.onload = async (evt) => {
             try {
+                const XLSX = await import('xlsx');
                 const bstr = evt.target.result;
                 const wb = XLSX.read(bstr, { type: 'binary' });
                 const wsname = wb.SheetNames[0];
@@ -586,7 +587,7 @@ export default function AdminUsers() {
             )}
 
             {/* ── Thống kê vai trò ── */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
+            <div className="role-kpi-grid">
                 {Object.entries(ROLE_MAP).map(([role, info]) => {
                     const Icon = info.icon;
                     const active = filterRole === role;

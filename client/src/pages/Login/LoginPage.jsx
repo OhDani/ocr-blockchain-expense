@@ -22,11 +22,12 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
-    const [checking, setChecking] = useState(true);
     const setupSuccess = location.state?.setupSuccess;
 
     useEffect(() => {
-        fetch(`${API_BASE}/auth/check-setup`)
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        fetch(`${API_BASE}/auth/check-setup`, { signal: controller.signal })
             .then(res => res.json())
             .then(data => {
                 if (data.data?.needSetup) {
@@ -34,7 +35,7 @@ export default function LoginPage() {
                 }
             })
             .catch(() => {})
-            .finally(() => setChecking(false));
+            .finally(() => clearTimeout(timer));
 
         if (typeof window !== 'undefined' && !document.getElementById('google-gsi-client')) {
             const script = document.createElement('script');
@@ -44,6 +45,11 @@ export default function LoginPage() {
             script.defer = true;
             document.body.appendChild(script);
         }
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
     }, [navigate]);
 
     const handleSubmit = async (e) => {
@@ -130,8 +136,6 @@ export default function LoginPage() {
             setError(err.message || 'Không thể khởi động Google OAuth');
         }
     };
-
-    if (checking) return null;
 
     return (
         <div className="auth-split">

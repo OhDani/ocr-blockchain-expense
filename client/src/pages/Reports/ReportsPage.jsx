@@ -18,8 +18,6 @@ import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
     ResponsiveContainer, PieChart, Pie, Cell,
 } from 'recharts';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 
 const PIE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#64748b'];
 
@@ -73,6 +71,10 @@ async function loadViFont(doc) {
 
 // ── Sinh tài liệu PDF đồng bộ biểu mẫu A4 ──
 async function generatePDFDoc(deptData, periodLabel, userName, companyInfo) {
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF('p', 'mm', 'a4');
     const hasViFont = await loadViFont(doc);
     const fontOpts = hasViFont ? { font: 'Roboto', fontStyle: 'normal' } : {};
@@ -679,22 +681,15 @@ export default function ReportsPage() {
                         </div>
 
                         {/* Bộ lọc & Tìm kiếm riêng cho bảng nhân viên */}
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <div style={{ position: 'relative', width: 200 }}>
-                                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+                        <div className="workbench-toolbar__group" style={{ flex: '1 1 320px', justifyContent: 'flex-end' }}>
+                            <div className="search-field" style={{ flex: '1 1 180px', maxWidth: 240 }}>
+                                <Search size={14} className="search-field__icon" aria-hidden="true" />
                                 <input
                                     type="text"
+                                    className="search-field__input"
                                     placeholder="Tìm tên hoặc email..."
                                     value={empSearch}
                                     onChange={(e) => setEmpSearch(e.target.value)}
-                                    style={{
-                                        width: '100%',
-                                        padding: '6px 10px 6px 30px',
-                                        borderRadius: 8,
-                                        border: '1px solid var(--color-border)',
-                                        fontSize: 12,
-                                        background: 'var(--color-bg)',
-                                    }}
                                 />
                             </div>
 

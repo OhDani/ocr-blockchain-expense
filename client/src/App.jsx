@@ -2,30 +2,39 @@
  * App.jsx — Router chính cho FlexiTrip
  */
 
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 
 // Layout
 import Layout from './components/Layout/Layout.jsx';
 
-// Pages
-import LoginPage from './pages/Login/LoginPage.jsx';
-import SetupPage from './pages/Setup/SetupPage.jsx';
-import DashboardPage from './pages/Dashboard/DashboardPage.jsx';
-import TripsPage from './pages/Trips/TripsPage.jsx';
-import ExpensesPage from './pages/Expenses/ExpensesPage.jsx';
-import UploadPage from './pages/Upload/UploadPage.jsx';
-import AdminDashboard from './pages/Admin/AdminDashboard.jsx';
-import AdminExpenses from './pages/Admin/AdminExpenses.jsx';
-import AdminDepartments from './pages/Admin/AdminDepartments.jsx';
-import AdminUsers from './pages/Admin/AdminUsers.jsx';
-import AdminSettings from './pages/Admin/AdminSettings.jsx';
-import AdminBlockchain from './pages/Admin/AdminBlockchain.jsx';
-import AdminAuditLogs from './pages/Admin/AdminAuditLogs.jsx';
-import SettingsPage from './pages/Settings/SettingsPage.jsx';
-import ReportsPage from './pages/Reports/ReportsPage.jsx';
-import NotificationsPage from './pages/Notifications/NotificationsPage.jsx';
-import ActivityPage from './pages/Activity/ActivityPage.jsx';
+// Lazy-loaded pages (code splitting for fast initial load on Cloudflare Pages)
+const LoginPage = lazy(() => import('./pages/Login/LoginPage.jsx'));
+const SetupPage = lazy(() => import('./pages/Setup/SetupPage.jsx'));
+const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage.jsx'));
+const TripsPage = lazy(() => import('./pages/Trips/TripsPage.jsx'));
+const ExpensesPage = lazy(() => import('./pages/Expenses/ExpensesPage.jsx'));
+const UploadPage = lazy(() => import('./pages/Upload/UploadPage.jsx'));
+const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard.jsx'));
+const AdminExpenses = lazy(() => import('./pages/Admin/AdminExpenses.jsx'));
+const AdminDepartments = lazy(() => import('./pages/Admin/AdminDepartments.jsx'));
+const AdminUsers = lazy(() => import('./pages/Admin/AdminUsers.jsx'));
+const AdminSettings = lazy(() => import('./pages/Admin/AdminSettings.jsx'));
+const AdminBlockchain = lazy(() => import('./pages/Admin/AdminBlockchain.jsx'));
+const AdminAuditLogs = lazy(() => import('./pages/Admin/AdminAuditLogs.jsx'));
+const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage.jsx'));
+const ReportsPage = lazy(() => import('./pages/Reports/ReportsPage.jsx'));
+const NotificationsPage = lazy(() => import('./pages/Notifications/NotificationsPage.jsx'));
+const ActivityPage = lazy(() => import('./pages/Activity/ActivityPage.jsx'));
+
+function PageLoader() {
+  return (
+    <div className="loading-center" style={{ minHeight: '60vh' }}>
+      <div className="spinner" />
+    </div>
+  );
+}
 
 /**
  * Guard: Chỉ Admin mới truy cập được
@@ -66,40 +75,42 @@ function SmartDashboard() {
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={<GuestRoute><LoginPage /></GuestRoute>}
-        />
-        <Route path="/setup" element={<SetupPage />} />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route
+            path="/login"
+            element={<GuestRoute><LoginPage /></GuestRoute>}
+          />
+          <Route path="/setup" element={<SetupPage />} />
 
-        <Route element={<Layout />}>
-          {/* "/" hiện dashboard phù hợp theo role */}
-          <Route index element={<SmartDashboard />} />
+          <Route element={<Layout />}>
+            {/* "/" hiện dashboard phù hợp theo role */}
+            <Route index element={<SmartDashboard />} />
 
-          {/* Common routes (all logged-in users) */}
-          <Route path="trips" element={<TripsPage />} />
-          <Route path="expenses" element={<ExpensesPage />} />
-          <Route path="upload" element={<UploadPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="reports" element={<ReportsPage />} />
-          <Route path="admin/reports" element={<ReportsPage />} />
-          <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="activity" element={<ActivityPage />} />
+            {/* Common routes (all logged-in users) */}
+            <Route path="trips" element={<TripsPage />} />
+            <Route path="expenses" element={<ExpensesPage />} />
+            <Route path="upload" element={<UploadPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="admin/reports" element={<ReportsPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="activity" element={<ActivityPage />} />
 
-          {/* Admin / Manager routes */}
-          <Route path="admin/users" element={<AdminOrManagerRoute><AdminUsers /></AdminOrManagerRoute>} />
+            {/* Admin / Manager routes */}
+            <Route path="admin/users" element={<AdminOrManagerRoute><AdminUsers /></AdminOrManagerRoute>} />
 
-          {/* Admin-only routes */}
-          <Route path="admin/expenses" element={<AdminRoute><AdminExpenses /></AdminRoute>} />
-          <Route path="admin/departments" element={<AdminRoute><AdminDepartments /></AdminRoute>} />
-          <Route path="admin/settings" element={<AdminRoute><AdminSettings /></AdminRoute>} />
-          <Route path="admin/blockchain" element={<AdminRoute><AdminBlockchain /></AdminRoute>} />
-          <Route path="admin/audit-logs" element={<AdminRoute><AdminAuditLogs /></AdminRoute>} />
-        </Route>
+            {/* Admin-only routes */}
+            <Route path="admin/expenses" element={<AdminRoute><AdminExpenses /></AdminRoute>} />
+            <Route path="admin/departments" element={<AdminRoute><AdminDepartments /></AdminRoute>} />
+            <Route path="admin/settings" element={<AdminRoute><AdminSettings /></AdminRoute>} />
+            <Route path="admin/blockchain" element={<AdminRoute><AdminBlockchain /></AdminRoute>} />
+            <Route path="admin/audit-logs" element={<AdminRoute><AdminAuditLogs /></AdminRoute>} />
+          </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

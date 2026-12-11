@@ -59,33 +59,50 @@
     gap: 16px;
 }
 
+.admin-dept-panel {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .dept-section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
 }
 
 .dept-section-header h3 {
     margin: 0;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .dept-add-row {
     display: flex;
     gap: 12px;
-    align-items: flex-start;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
 }
 
 .dept-add-name {
     flex: 1;
     min-width: 0;
+    width: 100%;
 }
 
 .dept-add-desc {
     flex: 2;
     min-width: 0;
+    width: 100%;
+}
+
+.dept-add-row .btn {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .dept-actions {
@@ -132,11 +149,12 @@
 
 @media (max-width: 768px) {
     .admin-dept-panel {
-        padding: 0 16px;
+        padding: 0;
     }
 
     .policy-card {
         padding: 14px;
+        border-radius: 10px;
     }
 
     .policy-grid {
@@ -146,6 +164,7 @@
     .dept-add-row {
         flex-direction: column;
         align-items: stretch;
+        gap: 10px;
     }
 
     .dept-add-name,
